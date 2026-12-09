@@ -1,0 +1,39 @@
+# Secrets et réglages locaux
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Environnements virtuels et caches Python/Jupyter
+.venv*/
+venv/
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+.pytest_cache/
+.ruff_cache/
+.cache/
+
+# Données, poids et sorties générées
+/data/raw/*
+!/data/raw/.gitkeep
+/data/processed/*
+!/data/processed/.gitkeep
+/models/lora/*
+!/models/lora/.gitkeep
+/models/qlora/*
+!/models/qlora/.gitkeep
+/results/metrics/*
+!/results/metrics/.gitkeep
+/results/plots/*
+!/results/plots/.gitkeep
+/results/predictions/*
+!/results/predictions/.gitkeep
+*.safetensors
+*.gguf
+*.bin
+*.pt
+*.pth
+*.ckpt
+checkpoint-*/

@@ -1,0 +1,74 @@
+[project]
+name = "e-commerce-support-ai"
+version = "0.1.0"
+description = "Spécialisation de Qwen2.5-1.5B-Instruct pour le support client e-commerce"
+readme = "README.md"
+requires-python = ">=3.11,<3.12"
+dependencies = [
+    "accelerate",
+    "bert-score",
+    "bitsandbytes>=0.50.2",
+    "datasets",
+    "evaluate>=0.4.6",
+    "fastapi>=0.165.2",
+    "huggingface-hub>=0.36.2",
+    "ipykernel>=7.4.0",
+    "ipywidgets>=8.1.9",
+    "jupyterlab>=4.6.7",
+    "matplotlib>=3.11.2",
+    "nltk>=3.10.4",
+    "notebook>=7.6.6",
+    "numpy>=1.26.4",
+    "pandas>=3.0.6",
+    "peft",
+    "python-dotenv>=1.2.4",
+    "pyyaml",
+    "requests>=2.34.2",
+    "rouge-score",
+    "sacrebleu",
+    "safetensors>=0.8.0",
+    "scikit-learn>=1.9.1",
+    "seaborn>=0.13.2",
+    "sentencepiece>=0.2.3",
+    "tokenizers>=0.22.2",
+    "torch>=2.11.0",
+    "tqdm>=4.70.1",
+    "transformers>=4.48,<5",
+    "trl",
+    "uvicorn>=0.56.0",
+]
+
+[project.optional-dependencies]
+cpu = [
+    "torch>=2.7",
+]
+gpu = [
+    "torch>=2.7",
+    "bitsandbytes; (sys_platform == 'linux' and platform_machine == 'x86_64') or (sys_platform == 'win32' and platform_machine == 'AMD64')",
+]
+
+[dependency-groups]
+dev = [
+    "jupyterlab",
+    "pytest",
+]
+
+[tool.uv]
+package = false
+conflicts = [[{ extra = "cpu" }, { extra = "gpu" }]]
+
+[tool.uv.sources]
+torch = [
+    { index = "pytorch-cpu", extra = "cpu", marker = "(sys_platform == 'linux' and platform_machine == 'x86_64') or (sys_platform == 'win32' and platform_machine == 'AMD64')" },
+    { index = "pytorch-cu128", extra = "gpu", marker = "(sys_platform == 'linux' and platform_machine == 'x86_64') or (sys_platform == 'win32' and platform_machine == 'AMD64')" },
+]
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true

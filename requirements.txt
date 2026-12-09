@@ -1,0 +1,44 @@
+numpy
+pandas
+matplotlib
+seaborn
+scikit-learn
+
+transformers
+datasets
+tokenizers
+huggingface-hub
+sentencepiece
+
+torch
+accelerate
+
+peft
+trl
+bitsandbytes
+safetensors
+
+evaluate
+nltk
+sacrebleu
+rouge-score
+bert-score
+
+# Jupyter Notebooks
+jupyterlab
+notebook
+ipykernel
+ipywidgets
+
+# Utilities
+python-dotenv
+pyyaml
+tqdm
+
+# API
+fastapi
+uvicorn
+requests
+
+# Inference (Linux / WSL)
+# vllm

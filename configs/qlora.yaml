@@ -1,0 +1,35 @@
+model:
+  id: Qwen/Qwen2.5-1.5B-Instruct
+
+data:
+  dataset_id: bitext/Bitext-customer-support-llm-chatbot-training-dataset
+  split:
+    train: 0.80
+    validation: 0.10
+    test: 0.10
+  seed: 42
+
+training:
+  output_dir: models/qlora
+  num_train_epochs: 10
+  eval_strategy: epoch
+  save_strategy: epoch
+  load_best_model_at_end: true
+  metric_for_best_model: eval_loss
+  greater_is_better: false
+  early_stopping:
+    patience: 2
+
+peft:
+  method: qlora
+  quantization:
+    backend: bitsandbytes
+    load_in_4bit: true
+    bnb_4bit_quant_type: nf4
+
+evaluation:
+  metrics:
+    - bleu
+    - rouge
+    - bertscore
+  human_evaluation: true
