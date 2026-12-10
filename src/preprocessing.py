@@ -1,14 +1,27 @@
-"""Nettoyage des textes et contrôle des paires étiquetées de Bitext."""
+"""Nettoyage des paires Bitext et préparation des conversations pour Qwen."""
 
 import re
 import unicodedata
+from typing import TYPE_CHECKING
 
 import pandas as pd
 
+if TYPE_CHECKING:
+    from transformers import PreTrainedTokenizerBase
+
+
+SYSTEM_PROMPT = (
+    "You are an e-commerce customer support assistant. Reply in the customer's language "
+    "with courteous, practical steps for orders, delivery, returns, refunds, payments, "
+    "or account access. Use verified order details and store policies. Ask only for the "
+    "information needed to help, keep sensitive information private, and direct the "
+    "customer to human support when a request needs verification or escalation."
+)
 
 _TEXT_COLUMNS = ["instruction", "response"]
 _LABEL_COLUMNS = ["category", "intent"]
 _REQUIRED_COLUMNS = _TEXT_COLUMNS + _LABEL_COLUMNS
+_CHAT_ROLES = ("system", "user", "assistant")
 
 # Contrôles hors des séparateurs d’espacement, césure, espace invisible et BOM.
 _UNWANTED_CHARACTERS = re.compile(r"[\x00-\x08\x0e-\x1b\x7f-\x84\x86-\x9f\u00ad\u200b\ufeff]")
@@ -72,3 +85,56 @@ def clean_dataset(frame: pd.DataFrame) -> tuple[pd.DataFrame, pd.Series]:
     cleaned.index = frame.index
     reasons.index = frame.index
     return cleaned.loc[reasons.isna()].copy(), reasons
+
+
+def _require_text(role: str, content: object) -> str:
+    if not isinstance(content, str) or not content.strip():
+        raise ValueError(f"Le message {role} doit contenir un texte non vide.")
+    return content
+
+
+def build_conversation(
+    instruction: str,
+    response: str,
+    *,
+    system_prompt: str = SYSTEM_PROMPT,
+) -> list[dict[str, str]]:
+    """Associe une paire Bitext aux trois messages attendus pour l’entraînement."""
+    return [
+        {"role": role, "content": _require_text(role, content)}
+        for role, content in zip(_CHAT_ROLES, (system_prompt, instruction, response), strict=True)
+    ]
+
+
+def render_conversations(
+    conversations: list[list[dict[str, str]]],
+    tokenizer: "PreTrainedTokenizerBase",
+) -> list[str]:
+    """Valide les conversations et applique le gabarit natif du tokenizer.
+
+    Chaque texte contient la réponse complète servant de référence pour
+    l’entraînement et peut être tokenisé avec add_special_tokens=False.
+    """
+    if not conversations:
+        return []
+    if not tokenizer.chat_template:
+        raise ValueError("Le tokenizer doit fournir un gabarit de conversation.")
+
+    special_tokens = tokenizer.all_special_tokens
+    for index, messages in enumerate(conversations):
+        if len(messages) != len(_CHAT_ROLES) or any(
+            not isinstance(message, dict) or message.keys() != {"role", "content"}
+            or message["role"] != role
+            for message, role in zip(messages, _CHAT_ROLES)
+        ):
+            raise ValueError(f"La conversation {index} doit suivre le format system, user, assistant.")
+        for message in messages:
+            content = _require_text(message["role"], message["content"])
+            if any(token in content for token in special_tokens):
+                raise ValueError(f"La conversation {index} contient un token spécial dans un message.")
+
+    return tokenizer.apply_chat_template(
+        conversations,
+        tokenize=False,
+        add_generation_prompt=False,
+    )
