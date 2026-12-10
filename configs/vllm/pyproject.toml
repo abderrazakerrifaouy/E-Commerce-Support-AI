@@ -1,0 +1,13 @@
+[project]
+name = "e-commerce-support-ai-vllm"
+version = "0.1.0"
+requires-python = ">=3.11,<3.12"
+dependencies = [
+    "ipykernel>=7.4.0",
+    "vllm==0.35.0",
+]
+
+[tool.uv]
+package = false
+environments = ["sys_platform == 'linux' and platform_machine == 'x86_64'"]
+required-environments = ["sys_platform == 'linux' and platform_machine == 'x86_64'"]

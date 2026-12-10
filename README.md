@@ -9,33 +9,62 @@ Le dépôt contient le squelette initial du projet. Les notebooks décrivent les
 
 ## Environnement
 
-Le projet utilise Python 3.11 et `uv`. Pour préparer l’environnement d’exploration et ouvrir JupyterLab depuis la racine du projet, exécuter ces commandes.
+Le projet utilise Python 3.11.18 et `uv`. Depuis la racine, copier `.env.example` vers `.env` avec `Copy-Item .env.example .env` sous PowerShell ou `cp .env.example .env` sous Linux. Le jeton `HF_TOKEN` est facultatif. Les commandes JupyterLab chargent `.env` et transmettent ses variables aux noyaux.
+
+### Exploration sur CPU
 
 ```shell
-uv sync --extra cpu
-uv run --extra cpu jupyter lab
+uv python install 3.11.18
+uv sync --locked --extra cpu
+uv run --locked --extra cpu --env-file .env -- jupyter lab
 ```
 
-Pour le futur entraînement sur GPU NVIDIA, le profil `gpu` sélectionne les roues PyTorch CUDA 12.8 et installe BitsAndBytes sur Linux et Windows x86-64. Le pilote NVIDIA doit prendre en charge CUDA 12.8. [Guide PyTorch avec uv](https://docs.astral.sh/uv/guides/integration/pytorch/)
+Les notebooks 01 à 07 utilisent le noyau **Python 3 (ipykernel)** de `.venv`. PyTorch, Transformers, Datasets, PEFT, TRL et BitsAndBytes sont installés sur Windows et Linux x86-64. Le fichier `requirements.txt` est l’export verrouillé du profil CPU. Dans un environnement virtuel dédié, l’installer avec `uv pip sync --torch-backend cpu --require-hashes requirements.txt`.
+
+Après une mise à jour du verrou principal, régénérer l’export CPU avec la commande suivante.
 
 ```shell
-uv sync --extra gpu
-uv run --extra gpu jupyter lab
+uv export --locked --extra cpu --no-dev --no-annotate -o requirements.txt
 ```
 
-PyTorch et Transformers serviront à charger et exécuter le modèle, Datasets à préparer le corpus, PEFT et TRL à entraîner les adaptateurs et BitsAndBytes à quantifier le modèle de base pour QLoRA. Le fichier `.env.example` fournit un emplacement pour un jeton Hugging Face facultatif.
+### Entraînement sur GPU NVIDIA
 
-### Environnement vLLM
-
-Sur Linux avec un GPU compatible, créer un environnement dédié afin que vLLM puisse installer la version de PyTorch qu’il exige. La sélection automatique du backend s’appuie sur le pilote installé. [Guide d’installation GPU de vLLM](https://docs.vllm.ai/en/stable/getting_started/installation/gpu/)
+Le profil `gpu` sélectionne PyTorch CUDA 12.8 sur Windows et Linux x86-64. Vérifier le pilote avec `nvidia-smi` avant l’installation. [Guide PyTorch avec uv](https://docs.astral.sh/uv/guides/integration/pytorch/) · [Notes de version de CUDA 12.8](https://docs.nvidia.com/cuda/archive/12.8.0/cuda-toolkit-release-notes/index.html)
 
 ```shell
-uv venv --python 3.11 .venv-vllm
-uv pip install --python .venv-vllm/bin/python --torch-backend=auto vllm ipykernel
-.venv-vllm/bin/python -m ipykernel install --user --name e-commerce-vllm --display-name "Python (vLLM)"
+nvidia-smi
+uv sync --locked --extra gpu
+uv run --locked --extra gpu --env-file .env -- jupyter lab
 ```
 
-Dans JupyterLab, le notebook 08 utilise le noyau **Python (vLLM)**.
+Exécuter cette cellule pour vérifier le noyau actif, la version CUDA de PyTorch et l’accès au GPU. Le dernier test effectue un calcul sur le GPU dès que CUDA est disponible.
+
+```python
+import sys
+
+import torch
+
+print(sys.executable)
+print("PyTorch", torch.__version__, "CUDA", torch.version.cuda)
+print("CUDA disponible", torch.cuda.is_available())
+if torch.cuda.is_available():
+    print(torch.cuda.get_device_name(0), torch.cuda.get_device_capability(0))
+    print(torch.ones(2, device="cuda").sum().item())
+```
+
+### Inférence avec vLLM
+
+Le projet UV `configs/vllm` verrouille vLLM 0.35.0 avec sa pile PyTorch CUDA 13.0. Exécuter les commandes depuis une copie du dépôt sous Linux x86-64 ou WSL2, avec glibc 2.28 ou ultérieure et un GPU NVIDIA compatible CUDA 13.0 de capacité de calcul 7.5 ou supérieure. [Installation GPU de vLLM](https://docs.vllm.ai/en/stable/getting_started/installation/gpu/) · [Compatibilité des pilotes CUDA](https://docs.nvidia.com/deploy/cuda-compatibility/latest/minor-version-compatibility.html)
+
+```shell
+nvidia-smi
+uv sync --locked --extra cpu
+uv sync --project configs/vllm --locked --python 3.11.18
+uv run --project configs/vllm --locked --env-file .env -- python -m ipykernel install --prefix .venv --name e-commerce-vllm --display-name "Python (vLLM)"
+uv run --locked --extra cpu --env-file .env -- jupyter lab
+```
+
+Dans le notebook 08, sélectionner **Python (vLLM)** et exécuter `import vllm` puis `print(vllm.__version__)` avec la vérification CUDA ci-dessus.
 
 ## Architecture
 

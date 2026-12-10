@@ -11,6 +11,8 @@ venv/
 __pycache__/
 *.py[cod]
 .ipynb_checkpoints/
+.ipython/
+.jupyter/
 .pytest_cache/
 .ruff_cache/
 .cache/
