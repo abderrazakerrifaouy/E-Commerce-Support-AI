@@ -1,8 +1,9 @@
-"""Nettoyage des paires Bitext et préparation des conversations pour Qwen."""
+"""Nettoyage, formatage et tokenisation des conversations Bitext pour Qwen."""
 
 import re
 import unicodedata
-from typing import TYPE_CHECKING
+from collections.abc import Sequence
+from typing import TYPE_CHECKING, Literal, TypedDict
 
 import pandas as pd
 
@@ -26,6 +27,12 @@ _CHAT_ROLES = ("system", "user", "assistant")
 # Contrôles hors des séparateurs d’espacement, césure, espace invisible et BOM.
 _UNWANTED_CHARACTERS = re.compile(r"[\x00-\x08\x0e-\x1b\x7f-\x84\x86-\x9f\u00ad\u200b\ufeff]")
 _EXTRA_LINE_BREAKS = re.compile(r"\n{3,}")
+
+
+class TokenizedConversations(TypedDict):
+    input_ids: list[list[int]]
+    attention_mask: list[list[int]]
+    num_tokens: list[int]
 
 
 def clean_text(value: object) -> str | None:
@@ -138,3 +145,40 @@ def render_conversations(
         tokenize=False,
         add_generation_prompt=False,
     )
+
+
+def tokenize_conversations(
+    texts: str | Sequence[str],
+    tokenizer: "PreTrainedTokenizerBase",
+    *,
+    padding: bool | Literal["longest", "max_length"] = False,
+    truncation: bool = False,
+    max_length: int | None = None,
+) -> TokenizedConversations:
+    """Tokenise un ou plusieurs textes issus du gabarit de conversation.
+
+    Le gabarit fournit les tokens de contrôle. Par défaut les séquences sont
+    conservées intégralement. Le décompte correspond aux tokens actifs du
+    masque d’attention, après la troncature éventuelle et hors remplissage.
+    """
+    if max_length is not None and max_length <= 0:
+        raise ValueError("max_length doit être strictement positif.")
+
+    batch = [texts] if isinstance(texts, str) else list(texts)
+    if not batch:
+        return {"input_ids": [], "attention_mask": [], "num_tokens": []}
+
+    encoded = tokenizer(
+        batch,
+        add_special_tokens=False,
+        padding=padding,
+        truncation=truncation,
+        max_length=max_length,
+        return_attention_mask=True,
+    )
+    masks = encoded["attention_mask"]
+    return {
+        "input_ids": encoded["input_ids"],
+        "attention_mask": masks,
+        "num_tokens": [sum(mask) for mask in masks],
+    }
