@@ -4,9 +4,11 @@ import re
 import unicodedata
 from collections.abc import Sequence
 from itertools import combinations
+from json import JSONDecodeError
 from pathlib import Path
-from tempfile import TemporaryDirectory
+from shutil import rmtree
 from typing import TYPE_CHECKING, Literal, TypedDict
+from uuid import uuid4
 
 import pandas as pd
 
@@ -30,8 +32,8 @@ _LABEL_COLUMNS = ["category", "intent"]
 _REQUIRED_COLUMNS = _TEXT_COLUMNS + _LABEL_COLUMNS
 _CHAT_ROLES = ("system", "user", "assistant")
 _SPLIT_NAMES = ("train", "validation", "test")
+_UNREADABLE_EXPORT = (FileNotFoundError, PermissionError, JSONDecodeError)
 
-# Contrôles hors des séparateurs d’espacement, césure, espace invisible et BOM.
 _UNWANTED_CHARACTERS = re.compile(r"[\x00-\x08\x0e-\x1b\x7f-\x84\x86-\x9f\u00ad\u200b\ufeff]")
 _EXTRA_LINE_BREAKS = re.compile(r"\n{3,}")
 _LEAKAGE_WORDS = re.compile(r"\w+")
@@ -270,42 +272,78 @@ def split_overlaps(splits: "DatasetDict") -> pd.DataFrame:
     ], columns=["split_a", "split_b", *_TEXT_COLUMNS])
 
 
-def load_prepared_dataset(path: str | Path = PREPARED_DATASET_DIR) -> "DatasetDict":
-    """Recharge les partitions Hugging Face sauvegardées sur disque."""
-    from datasets import DatasetDict, load_from_disk
+def _load_dataset_export(location: str) -> "DatasetDict":
+    from datasets import DatasetDict
 
-    saved = load_from_disk(str(path))
-    if not isinstance(saved, DatasetDict) or set(saved) != set(_SPLIT_NAMES):
+    saved = DatasetDict.load_from_disk(location)
+    if set(saved) != set(_SPLIT_NAMES):
         raise ValueError("Le dossier doit contenir les partitions train, validation et test.")
     return saved
 
 
+def _recovery_export(path: Path) -> Path:
+    return path.with_name(f"{path.name}.recovered")
+
+
+def load_prepared_dataset(path: str | Path = PREPARED_DATASET_DIR) -> "DatasetDict":
+    """Recharge l’export Hugging Face ou sa copie de récupération."""
+    if "://" in str(path):
+        return _load_dataset_export(str(path))
+
+    output = Path(path).absolute()
+    recovered = _recovery_export(output)
+    if recovered.is_dir():
+        try:
+            return _load_dataset_export(recovered.as_posix())
+        except _UNREADABLE_EXPORT:
+            pass
+    return _load_dataset_export(output.as_posix())
+
+
 def save_prepared_dataset(splits: "DatasetDict", path: str | Path = PREPARED_DATASET_DIR) -> Path:
-    """Enregistre les partitions ensemble et réutilise une sauvegarde identique."""
+    """Enregistre les partitions ensemble et réutilise une sauvegarde identique.
+
+    Une sauvegarde illisible déclenche la publication d’une nouvelle copie
+    dans un dossier voisin. Le chemin renvoyé désigne la copie utilisable.
+    """
+    from filelock import FileLock
+
     if set(splits) != set(_SPLIT_NAMES):
         raise ValueError("La sauvegarde attend les partitions train, validation et test.")
 
     output = Path(path)
-    if not output.exists():
-        output.parent.mkdir(parents=True, exist_ok=True)
-        with TemporaryDirectory(dir=output.parent) as temporary:
-            staged = Path(temporary) / "dataset"
-            splits.save_to_disk(str(staged))
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with FileLock(str(output.with_name(f".{output.name}.lock"))):
+        recovered = _recovery_export(output)
+        destination = recovered if recovered.exists() else output
+        if destination.exists():
             try:
-                staged.rename(output)
-            except OSError:
-                if not output.exists():
+                saved = _load_dataset_export(destination.absolute().as_posix())
+            except _UNREADABLE_EXPORT:
+                if destination == recovered or not output.is_dir() or (output / "dataset_info.json").is_file():
                     raise
+                destination = recovered
             else:
-                return output
+                for name in _SPLIT_NAMES:
+                    existing = saved[name].with_format(None)
+                    expected = splits[name].with_format(None)
+                    if len(existing) != len(expected) or existing.features != expected.features or any(
+                        old != new
+                        for old, new in zip(existing.iter(batch_size=512), expected.iter(batch_size=512), strict=True)
+                    ):
+                        raise FileExistsError(
+                            f"Le dossier {destination} contient un autre découpage. Choisissez une autre destination."
+                        )
+                return destination
 
-    saved = load_prepared_dataset(output)
-    for name in _SPLIT_NAMES:
-        existing = saved[name].with_format(None)
-        expected = splits[name].with_format(None)
-        if len(existing) != len(expected) or existing.features != expected.features or any(
-            old != new
-            for old, new in zip(existing.iter(batch_size=512), expected.iter(batch_size=512), strict=True)
-        ):
-            raise FileExistsError(f"Le dossier {output} contient un autre découpage. Choisissez une autre destination.")
-    return output
+        parent = destination.parent.resolve()
+        staged = parent / f".bitext-export-{uuid4().hex}"
+        # Un dossier ordinaire hérite des droits du parent sur Windows.
+        staged.mkdir()
+        try:
+            splits.save_to_disk(staged.as_posix())
+            staged.rename(parent / destination.name)
+        finally:
+            if staged.exists() and staged.resolve().parent == parent:
+                rmtree(staged)
+    return destination
