@@ -1,13 +1,17 @@
-"""Nettoyage, formatage et tokenisation des conversations Bitext pour Qwen."""
+"""Préparation et partitionnement des conversations Bitext pour Qwen."""
 
 import re
 import unicodedata
 from collections.abc import Sequence
+from itertools import combinations
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING, Literal, TypedDict
 
 import pandas as pd
 
 if TYPE_CHECKING:
+    from datasets import Dataset, DatasetDict
     from transformers import PreTrainedTokenizerBase
 
 
@@ -19,14 +23,18 @@ SYSTEM_PROMPT = (
     "customer to human support when a request needs verification or escalation."
 )
 
+PREPARED_DATASET_DIR = Path(__file__).resolve().parents[1] / "data" / "processed" / "bitext_qwen_stratified"
+
 _TEXT_COLUMNS = ["instruction", "response"]
 _LABEL_COLUMNS = ["category", "intent"]
 _REQUIRED_COLUMNS = _TEXT_COLUMNS + _LABEL_COLUMNS
 _CHAT_ROLES = ("system", "user", "assistant")
+_SPLIT_NAMES = ("train", "validation", "test")
 
 # Contrôles hors des séparateurs d’espacement, césure, espace invisible et BOM.
 _UNWANTED_CHARACTERS = re.compile(r"[\x00-\x08\x0e-\x1b\x7f-\x84\x86-\x9f\u00ad\u200b\ufeff]")
 _EXTRA_LINE_BREAKS = re.compile(r"\n{3,}")
+_LEAKAGE_WORDS = re.compile(r"\w+")
 
 
 class TokenizedConversations(TypedDict):
@@ -182,3 +190,122 @@ def tokenize_conversations(
         "attention_mask": masks,
         "num_tokens": [sum(mask) for mask in masks],
     }
+
+
+def _leakage_key(text: str) -> str:
+    normalized = unicodedata.normalize("NFKC", text).casefold()
+    words = _LEAKAGE_WORDS.findall(normalized)
+    return " ".join(words or normalized.split())
+
+
+def _leakage_keys(dataset: "Dataset") -> dict[str, list[str]]:
+    dataset = dataset.with_format(None)
+    return {column: [_leakage_key(text) for text in dataset[column]] for column in _TEXT_COLUMNS}
+
+
+def _shared_text_groups(keys: dict[str, list[str]], size: int) -> list[int]:
+    parents = list(range(size))
+
+    def root(index: int) -> int:
+        while parents[index] != index:
+            parents[index] = parents[parents[index]]
+            index = parents[index]
+        return index
+
+    # Les groupes sont transitifs quand deux liens passent par une même ligne.
+    for values in keys.values():
+        first_seen: dict[str, int] = {}
+        for index, key in enumerate(values):
+            first = first_seen.setdefault(key, index)
+            parents[root(index)] = root(first)
+
+    return [root(index) for index in range(size)]
+
+
+def split_dataset(dataset: "Dataset", *, seed: int = 42) -> "DatasetDict":
+    """Répartit les lignes en train/validation/test autour de 80/10/10.
+
+    Les dix plis sont stratifiés par intention. Les deux plis les plus proches
+    de 10 % servent à la validation et au test. Les groupes d’instructions ou
+    de réponses équivalentes après normalisation restent entiers.
+    """
+    from datasets import DatasetDict
+    from sklearn.model_selection import StratifiedGroupKFold
+
+    missing = set([*_TEXT_COLUMNS, "intent"]) - set(dataset.column_names)
+    if missing:
+        raise ValueError(f"Colonnes requises pour le découpage ({', '.join(sorted(missing))})")
+
+    fold_count = 10
+    groups = _shared_text_groups(_leakage_keys(dataset), len(dataset))
+    if len(set(groups)) < fold_count:
+        raise ValueError("Le découpage en dix plis nécessite au moins dix groupes distincts.")
+
+    intents = list(dataset.with_format(None)["intent"])
+    splitter = StratifiedGroupKFold(n_splits=fold_count, shuffle=True, random_state=seed)
+    folds = [indices for _, indices in splitter.split(groups, intents, groups)]
+    target = len(dataset) / fold_count
+    validation, test, *train_folds = sorted(folds, key=lambda indices: abs(len(indices) - target))
+    training = sorted(int(index) for fold in train_folds for index in fold)
+    return DatasetDict({
+        "train": dataset.select(training),
+        "validation": dataset.select(validation),
+        "test": dataset.select(test),
+    })
+
+
+def split_overlaps(splits: "DatasetDict") -> pd.DataFrame:
+    """Compte les instructions et réponses normalisées communes à chaque paire de jeux."""
+    keys = {
+        name: {column: set(values) for column, values in _leakage_keys(partition).items()}
+        for name, partition in splits.items()
+    }
+    return pd.DataFrame.from_records([
+        {
+            "split_a": left,
+            "split_b": right,
+            **{column: len(keys[left][column] & keys[right][column]) for column in _TEXT_COLUMNS},
+        }
+        for left, right in combinations(keys, 2)
+    ], columns=["split_a", "split_b", *_TEXT_COLUMNS])
+
+
+def load_prepared_dataset(path: str | Path = PREPARED_DATASET_DIR) -> "DatasetDict":
+    """Recharge les partitions Hugging Face sauvegardées sur disque."""
+    from datasets import DatasetDict, load_from_disk
+
+    saved = load_from_disk(str(path))
+    if not isinstance(saved, DatasetDict) or set(saved) != set(_SPLIT_NAMES):
+        raise ValueError("Le dossier doit contenir les partitions train, validation et test.")
+    return saved
+
+
+def save_prepared_dataset(splits: "DatasetDict", path: str | Path = PREPARED_DATASET_DIR) -> Path:
+    """Enregistre les partitions ensemble et réutilise une sauvegarde identique."""
+    if set(splits) != set(_SPLIT_NAMES):
+        raise ValueError("La sauvegarde attend les partitions train, validation et test.")
+
+    output = Path(path)
+    if not output.exists():
+        output.parent.mkdir(parents=True, exist_ok=True)
+        with TemporaryDirectory(dir=output.parent) as temporary:
+            staged = Path(temporary) / "dataset"
+            splits.save_to_disk(str(staged))
+            try:
+                staged.rename(output)
+            except OSError:
+                if not output.exists():
+                    raise
+            else:
+                return output
+
+    saved = load_prepared_dataset(output)
+    for name in _SPLIT_NAMES:
+        existing = saved[name].with_format(None)
+        expected = splits[name].with_format(None)
+        if len(existing) != len(expected) or existing.features != expected.features or any(
+            old != new
+            for old, new in zip(existing.iter(batch_size=512), expected.iter(batch_size=512), strict=True)
+        ):
+            raise FileExistsError(f"Le dossier {output} contient un autre découpage. Choisissez une autre destination.")
+    return output
