@@ -11,6 +11,7 @@ data:
 
 training:
   output_dir: models/qlora
+  gradient_checkpointing: true
   num_train_epochs: 10
   eval_strategy: epoch
   save_strategy: epoch
@@ -26,6 +27,8 @@ peft:
     backend: bitsandbytes
     load_in_4bit: true
     bnb_4bit_quant_type: nf4
+    bnb_4bit_use_double_quant: true
+    bnb_4bit_compute_dtype: auto
 
 evaluation:
   metrics:

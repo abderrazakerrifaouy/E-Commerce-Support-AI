@@ -1,10 +1,11 @@
-"""Configuration LoRA et entraînement conversationnel du modèle de support."""
+"""Quantification, adaptation LoRA et entraînement du modèle de support."""
 
 import json
 from collections import Counter
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass
 from filecmp import cmp
+from math import prod
 from pathlib import Path
 from shutil import rmtree
 from time import perf_counter
@@ -12,9 +13,10 @@ from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
 if TYPE_CHECKING:
+    import torch
     from datasets import Dataset, DatasetDict
     from peft import PeftModel
-    from transformers import PreTrainedModel, PreTrainedTokenizerBase
+    from transformers import BitsAndBytesConfig, PreTrainedModel, PreTrainedTokenizerBase
     from trl import SFTTrainer
 
     from src.inference import GenerationSettings
@@ -38,12 +40,16 @@ def configure_lora(
     *,
     revision: str | None = None,
 ) -> tuple["PeftModel", LoRAReport]:
-    """Applique LoRA et vérifie le gel du modèle avant tout entraînement."""
+    """Applique les adaptateurs LoRA à une base dense ou quantifiée."""
     from peft import LoraConfig, TaskType, get_peft_model
     from torch import nn
 
-    if options.get("method", "lora") != "lora":
-        raise ValueError("Cette configuration attend la méthode LoRA.")
+    method = options.get("method", "lora")
+    quantized = getattr(base_model, "is_loaded_in_4bit", False)
+    if method not in {"lora", "qlora"}:
+        raise ValueError("La méthode PEFT doit valoir lora ou qlora.")
+    if method == "qlora" and not quantized:
+        raise ValueError("La méthode QLoRA attend une base chargée en 4 bits.")
     targets = options["target_modules"]
     if not isinstance(targets, list) or not targets or any(not isinstance(name, str) or not name for name in targets):
         raise ValueError("target_modules doit contenir les noms des projections linéaires à adapter.")
@@ -69,7 +75,16 @@ def configure_lora(
         raise ValueError("Les projections ciblées doivent être des couches linéaires.")
 
     base_parameters = tuple(base_model.parameters())
-    base_count = sum(parameter.numel() for parameter in base_parameters)
+    if quantized:
+        from bitsandbytes.nn import Params4bit
+
+        # Les formes de quantification donnent le nombre de poids avant leur empaquetage.
+        base_count = sum(
+            prod(parameter.quant_state.shape) if isinstance(parameter, Params4bit) else parameter.numel()
+            for parameter in base_parameters
+        )
+    else:
+        base_count = sum(parameter.numel() for parameter in base_parameters)
     expected_trainable = config.r * sum(layer.in_features + layer.out_features for layer in matched.values())
     model = get_peft_model(base_model, config, revision=revision)
     trainable_names = [name for name, parameter in model.named_parameters() if parameter.requires_grad]
@@ -81,10 +96,10 @@ def configure_lora(
         ".lora_A." not in name and ".lora_B." not in name for name in trainable_names
     ):
         raise RuntimeError("Des paramètres hors des adaptateurs LoRA sont entraînables.")
-    if trainable != expected_trainable or total != base_count + expected_trainable:
+    if trainable != expected_trainable or (not quantized and total != base_count + expected_trainable):
         raise RuntimeError("Le comptage réel des paramètres diffère du calcul par projection.")
 
-    return model, LoRAReport(base_count, trainable, total, dict(counts))
+    return model, LoRAReport(base_count, trainable, base_count + trainable, dict(counts))
 
 
 def save_initial_adapter(model: "PeftModel", path: str | Path) -> Path:
@@ -114,6 +129,107 @@ def save_initial_adapter(model: "PeftModel", path: str | Path) -> Path:
             if staged.exists() and staged.resolve().parent == parent:
                 rmtree(staged)
     return output
+
+
+def build_4bit_config(options: Mapping[str, Any], *, compute_dtype: "torch.dtype") -> "BitsAndBytesConfig":
+    """Configure le stockage 4 bits et la précision de calcul de BitsAndBytes."""
+    from transformers import BitsAndBytesConfig
+
+    if options["backend"] != "bitsandbytes" or options["load_in_4bit"] is not True:
+        raise ValueError("La configuration QLoRA doit sélectionner BitsAndBytes en 4 bits.")
+    return BitsAndBytesConfig(
+        load_in_4bit=True,
+        bnb_4bit_quant_type=options["bnb_4bit_quant_type"],
+        bnb_4bit_use_double_quant=options["bnb_4bit_use_double_quant"],
+        bnb_4bit_compute_dtype=compute_dtype,
+    )
+
+
+def prepare_4bit_training(
+    model: "PreTrainedModel",
+    *,
+    gradient_checkpointing: bool = True,
+) -> "PreTrainedModel":
+    """Gèle le modèle quantifié et prépare ses couches pour les adaptateurs PEFT."""
+    from peft import prepare_model_for_kbit_training
+
+    if not getattr(model, "is_loaded_in_4bit", False):
+        raise ValueError("Charger le modèle avec la quantification BitsAndBytes 4 bits avant de le préparer.")
+    model = prepare_model_for_kbit_training(
+        model,
+        use_gradient_checkpointing=gradient_checkpointing,
+        activation_checkpointing_kwargs={"use_reentrant": False},
+    )
+    model.config.use_cache = False
+    return model
+
+
+def load_qlora_base(
+    options: Mapping[str, Any],
+    *,
+    gradient_checkpointing: bool = True,
+) -> tuple["PreTrainedModel", "PreTrainedTokenizerBase", list[dict[str, Any]]]:
+    """Mesure les chargements CUDA successifs et renvoie la base quantifiée préparée."""
+    from gc import collect
+
+    import torch
+    from transformers import AutoModelForCausalLM, AutoTokenizer
+
+    from src.inference import MODEL_ID, MODEL_REVISION
+
+    if not torch.cuda.is_available():
+        raise RuntimeError("Sélectionner le noyau du profil GPU avec CUDA pour la mesure QLoRA.")
+    device = torch.device("cuda", torch.cuda.current_device())
+    if torch.cuda.get_device_capability(device) < (6, 0):
+        raise RuntimeError("La quantification 4 bits BitsAndBytes requiert une capacité CUDA d’au moins 6.0.")
+
+    requested_dtype = options["bnb_4bit_compute_dtype"]
+    if requested_dtype not in {"auto", "bfloat16", "float16"}:
+        raise ValueError("bnb_4bit_compute_dtype doit valoir auto, bfloat16 ou float16.")
+    bf16_available = torch.cuda.is_bf16_supported(including_emulation=False)
+    if requested_dtype == "bfloat16" and not bf16_available:
+        raise RuntimeError("Ce GPU requiert float16 ou auto pour le calcul QLoRA.")
+    compute_dtype = torch.bfloat16 if bf16_available and requested_dtype != "float16" else torch.float16
+    quantization = build_4bit_config(options, compute_dtype=compute_dtype)
+    tokenizer = AutoTokenizer.from_pretrained(MODEL_ID, revision=MODEL_REVISION, token=False)
+    load_options = {
+        "revision": MODEL_REVISION,
+        "dtype": compute_dtype,
+        "device_map": {"": str(device)},
+        "low_cpu_mem_usage": True,
+        "use_safetensors": True,
+        "token": False,
+    }
+
+    def start_measurement() -> int:
+        collect()
+        torch.cuda.empty_cache()
+        torch.cuda.synchronize(device)
+        torch.cuda.reset_peak_memory_stats(device)
+        return torch.cuda.memory_allocated(device)
+
+    def measure(stage: str, model: "PreTrainedModel", initial: int) -> dict[str, Any]:
+        torch.cuda.synchronize(device)
+        return {
+            "stage": stage,
+            "parameters_and_buffers_bytes": model.get_memory_footprint(),
+            "allocated_bytes": torch.cuda.memory_allocated(device) - initial,
+            "peak_allocated_bytes": torch.cuda.max_memory_allocated(device) - initial,
+        }
+
+    initial = start_measurement()
+    reference = AutoModelForCausalLM.from_pretrained(MODEL_ID, **load_options)
+    reference_name = "BF16" if compute_dtype == torch.bfloat16 else "FP16"
+    measurements = [measure(reference_name, reference, initial)]
+    del reference
+
+    initial = start_measurement()
+    model = AutoModelForCausalLM.from_pretrained(MODEL_ID, quantization_config=quantization, **load_options)
+    quantization_name = quantization.bnb_4bit_quant_type.upper()
+    measurements.append(measure(quantization_name, model, initial))
+    model = prepare_4bit_training(model, gradient_checkpointing=gradient_checkpointing)
+    measurements.append(measure(f"{quantization_name} préparé pour PEFT", model, initial))
+    return model, tokenizer, measurements
 
 
 def load_training_splits(
@@ -234,6 +350,9 @@ def build_sft_trainer(
     max_length = settings.pop("max_length", 1024)
     device = model.device.type
     base_model = model.get_base_model()
+    quantized = getattr(base_model, "is_loaded_in_4bit", False)
+    quantization = getattr(base_model.config, "quantization_config", None)
+    compute_dtype = getattr(quantization, "bnb_4bit_compute_dtype", model.dtype)
     if getattr(base_model, "hf_device_map", None) == {"": "cpu"} and not hasattr(base_model, "_hf_hook"):
         # Une carte CPU simple est redondante et déclenche une redistribution PEFT à la restauration.
         del base_model.hf_device_map
@@ -243,8 +362,8 @@ def build_sft_trainer(
         seed=seed,
         data_seed=seed,
         use_cpu=device == "cpu",
-        bf16=device == "cuda" and model.dtype == torch.bfloat16,
-        fp16=device == "cuda" and model.dtype == torch.float16,
+        bf16=device == "cuda" and compute_dtype == torch.bfloat16,
+        fp16=device == "cuda" and compute_dtype == torch.float16,
         optim="adamw_torch",
         gradient_checkpointing_kwargs={"use_reentrant": False},
         label_names=["labels"],
@@ -253,7 +372,10 @@ def build_sft_trainer(
         restore_callback_states_from_checkpoint=True,
     )
     tokenizer_arg = "processing_class" if "processing_class" in signature(SFTTrainer).parameters else "tokenizer"
-    return SFTTrainer(
+    # TRL peut convertir les adaptateurs quantifiés en BF16 dès la construction du trainer.
+    # Rétablir leur stockage PEFT avant la création de l’optimiseur.
+    adapter_weights = [(param, param.detach()) for param in model.parameters() if param.requires_grad] if quantized else []
+    trainer = SFTTrainer(
         model=model,
         args=args,
         data_collator=DataCollatorForSeq2Seq(tokenizer, label_pad_token_id=-100),
@@ -262,6 +384,9 @@ def build_sft_trainer(
         callbacks=[EarlyStoppingCallback(early_stopping_patience=early_stopping["patience"])],
         **{tokenizer_arg: tokenizer},
     )
+    for parameter, weights in adapter_weights:
+        parameter.data = weights
+    return trainer
 
 
 def _resource_snapshot(model: "PeftModel") -> dict[str, Any]:
@@ -329,8 +454,10 @@ def run_sft(
     progress = Path(progress_path) if progress_path is not None else None
     if progress is not None:
         progress.parent.mkdir(parents=True, exist_ok=True)
-    if trainer.model.device.type == "cuda":
-        torch.cuda.reset_peak_memory_stats(trainer.model.device)
+    device = trainer.model.device
+    if device.type == "cuda":
+        torch.cuda.synchronize(device)
+        torch.cuda.reset_peak_memory_stats(device)
     started = perf_counter()
 
     class ProgressCallback(TrainerCallback):
@@ -355,7 +482,10 @@ def run_sft(
         train_metrics = trainer.train(resume_from_checkpoint=checkpoint).metrics
     finally:
         trainer.remove_callback(monitor)
+    if device.type == "cuda":
+        torch.cuda.synchronize(device)
     training_seconds = perf_counter() - started
+    resources = _resource_snapshot(trainer.model)
     if start_step:
         # Transformers 4.57 divise la loss cumulée de la reprise par le nombre global de pas.
         steps = trainer.state.global_step - start_step
@@ -391,7 +521,7 @@ def run_sft(
         "best_checkpoint": best_checkpoint,
         "adapter_dir": adapter_dir,
         "training_seconds": training_seconds,
-        "resources": _resource_snapshot(trainer.model),
+        "resources": resources,
     }
 
 
@@ -438,6 +568,8 @@ def run_lora_experiment(
         "epoch_losses": rows,
         "overfitting_signal_epochs": overfitting_epochs,
     }
+    if getattr(trainer.model, "is_loaded_in_4bit", False):
+        result["quantization"] = trainer.model.config.quantization_config.to_dict()
     _write_json(metrics, result)
 
     plot.parent.mkdir(parents=True, exist_ok=True)
