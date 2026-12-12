@@ -2,7 +2,7 @@
 
 import json
 from collections import Counter
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass
 from filecmp import cmp
 from math import prod
@@ -164,6 +164,43 @@ def prepare_4bit_training(
     return model
 
 
+def _select_attention_implementation(torch: Any, device: "torch.device") -> str:
+    """Active Flash Attention seulement après vérification d’un kernel sur ce GPU."""
+    if torch.cuda.get_device_capability(device) < (8, 0):
+        return "sdpa"
+    from transformers.utils import is_flash_attn_2_available
+
+    if not is_flash_attn_2_available():
+        return "sdpa"
+    try:
+        from flash_attn import flash_attn_func, flash_attn_varlen_func
+    except (ImportError, OSError):
+        return "sdpa"
+
+    probe = torch.zeros((1, 128, 1, 128), device=device, dtype=torch.bfloat16)
+    flattened = probe.squeeze(0).contiguous()
+    cumulative_lengths = torch.tensor([0, 128], device=device, dtype=torch.int32)
+    try:
+        with torch.inference_mode():
+            flash_attn_func(probe, probe, probe, causal=True)
+            flash_attn_varlen_func(
+                flattened, flattened, flattened,
+                cumulative_lengths, cumulative_lengths, 128, 128, causal=True,
+            )
+        torch.cuda.synchronize(device)
+    except torch.cuda.OutOfMemoryError:
+        raise
+    except RuntimeError as error:
+        message = str(error).lower()
+        if any(term in message for term in (
+            "no kernel image", "invalid device function", "unsupported", "not supported",
+            "not implemented for", "no available kernel",
+        )):
+            return "sdpa"
+        raise
+    return "flash_attention_2"
+
+
 def load_qlora_base(
     options: Mapping[str, Any],
     *,
@@ -192,9 +229,12 @@ def load_qlora_base(
     compute_dtype = torch.bfloat16 if bf16_available and requested_dtype != "float16" else torch.float16
     quantization = build_4bit_config(options, compute_dtype=compute_dtype)
     tokenizer = AutoTokenizer.from_pretrained(MODEL_ID, revision=MODEL_REVISION, token=False)
+    attention_implementation = _select_attention_implementation(torch, device)
+
     load_options = {
         "revision": MODEL_REVISION,
-        "dtype": compute_dtype,
+        "torch_dtype": compute_dtype,
+        "attn_implementation": attention_implementation,
         "device_map": {"": str(device)},
         "low_cpu_mem_usage": True,
         "use_safetensors": True,
@@ -283,6 +323,10 @@ def prepare_sft_dataset(
 
     if len(dataset) == 0 or max_length < 1:
         raise ValueError("Le split doit être non vide et max_length doit être positif.")
+    if "labels" in dataset.column_names:
+        if not {"input_ids", "labels"}.issubset(dataset.column_names):
+            raise ValueError("Un split SFT déjà préparé doit contenir input_ids et labels.")
+        return dataset.with_format(None).select_columns(["input_ids", "labels"])
     if tokenizer.eos_token_id is None:
         raise ValueError("Le tokenizer doit définir le token de fin de réponse.")
 
@@ -348,6 +392,9 @@ def build_sft_trainer(
     early_stopping = settings.pop("early_stopping")
     # Les séquences pré-tokenisées sont contrôlées avant leur passage à TRL.
     max_length = settings.pop("max_length", 1024)
+    optim = settings.pop("optim", "adamw_torch_fused")
+    pad_to_multiple_of = settings.pop("pad_to_multiple_of", 8)
+    accelerator_config = settings.pop("accelerator_config", {"non_blocking": True})
     device = model.device.type
     base_model = model.get_base_model()
     quantized = getattr(base_model, "is_loaded_in_4bit", False)
@@ -356,6 +403,8 @@ def build_sft_trainer(
     if getattr(base_model, "hf_device_map", None) == {"": "cpu"} and not hasattr(base_model, "_hf_hook"):
         # Une carte CPU simple est redondante et déclenche une redistribution PEFT à la restauration.
         del base_model.hf_device_map
+    if not settings.get("gradient_checkpointing", False) and getattr(base_model, "is_gradient_checkpointing", False):
+        base_model.gradient_checkpointing_disable()
 
     args = SFTConfig(
         **settings,
@@ -364,7 +413,8 @@ def build_sft_trainer(
         use_cpu=device == "cpu",
         bf16=device == "cuda" and compute_dtype == torch.bfloat16,
         fp16=device == "cuda" and compute_dtype == torch.float16,
-        optim="adamw_torch",
+        accelerator_config=accelerator_config,
+        optim=optim,
         gradient_checkpointing_kwargs={"use_reentrant": False},
         label_names=["labels"],
         dataset_kwargs={"skip_prepare_dataset": True},
@@ -378,7 +428,9 @@ def build_sft_trainer(
     trainer = SFTTrainer(
         model=model,
         args=args,
-        data_collator=DataCollatorForSeq2Seq(tokenizer, label_pad_token_id=-100),
+        data_collator=DataCollatorForSeq2Seq(
+            tokenizer, label_pad_token_id=-100, pad_to_multiple_of=pad_to_multiple_of,
+        ),
         train_dataset=prepare_sft_dataset(train_dataset, tokenizer, max_length=max_length),
         eval_dataset=prepare_sft_dataset(validation_dataset, tokenizer, max_length=max_length),
         callbacks=[EarlyStoppingCallback(early_stopping_patience=early_stopping["patience"])],
@@ -387,6 +439,25 @@ def build_sft_trainer(
     for parameter, weights in adapter_weights:
         parameter.data = weights
     return trainer
+
+
+def _gpu_telemetry(device_index: int) -> dict[str, float | None]:
+    import csv
+    import subprocess
+
+    command = [
+        "nvidia-smi",
+        f"--id={device_index}",
+        "--query-gpu=utilization.gpu,memory.used,memory.free,temperature.gpu,power.draw",
+        "--format=csv,noheader,nounits",
+    ]
+    output = subprocess.run(command, check=True, capture_output=True, text=True).stdout.strip()
+    values = next(csv.reader([output]))
+    fields = ("utilization_percent", "memory_used_mib", "memory_free_mib", "temperature_c", "power_w")
+    return {
+        field: None if value.strip() in {"N/A", "[N/A]"} else float(value.strip())
+        for field, value in zip(fields, values, strict=True)
+    }
 
 
 def _resource_snapshot(model: "PeftModel") -> dict[str, Any]:
@@ -459,22 +530,86 @@ def run_sft(
         torch.cuda.synchronize(device)
         torch.cuda.reset_peak_memory_stats(device)
     started = perf_counter()
+    train_dataset = trainer.train_dataset
+    average_tokens_per_sample = (
+        sum(map(len, train_dataset["input_ids"])) / len(train_dataset)
+        if "input_ids" in train_dataset.column_names and len(train_dataset)
+        else 0.0
+    )
+    effective_batch_size = (
+        trainer.args.per_device_train_batch_size
+        * trainer.args.gradient_accumulation_steps
+        * trainer.args.world_size
+    )
+    last_log_step = start_step
+    last_log_time = started
+    seconds_per_step: float | None = None
 
     class ProgressCallback(TrainerCallback):
         def on_epoch_end(self, args, state, control, **kwargs):
             control.should_log = True
 
         def on_log(self, args, state, control, logs=None, **kwargs):
+            nonlocal last_log_step, last_log_time, seconds_per_step
+            now = perf_counter()
+            step_delta = state.global_step - last_log_step
+            elapsed_delta = now - last_log_time
+            if step_delta > 0:
+                seconds_per_step = elapsed_delta / step_delta
+                last_log_step = state.global_step
+                last_log_time = now
+            samples_per_second = (
+                effective_batch_size / seconds_per_step if seconds_per_step is not None else None
+            )
+            tokens_per_second = (
+                average_tokens_per_sample * samples_per_second if samples_per_second is not None else None
+            )
+            projected_seconds = (
+                state.max_steps * seconds_per_step if seconds_per_step is not None else None
+            )
+            gpu = _gpu_telemetry(device.index or 0) if device.type == "cuda" else {}
             if progress is not None and logs:
                 record = {
                     "step": state.global_step,
                     "resume_step": start_step,
-                    "elapsed_seconds": perf_counter() - started,
+                    "elapsed_seconds": now - started,
                     "metrics": logs,
                     "resources": _resource_snapshot(trainer.model),
+                    "performance": {
+                        "tokens_per_second": tokens_per_second,
+                        "samples_per_second": samples_per_second,
+                        "seconds_per_step": seconds_per_step,
+                        "estimated_total_seconds": projected_seconds,
+                    },
                 }
+                if device.type == "cuda":
+                    record["gpu"] = gpu
                 with progress.open("a", encoding="utf-8") as stream:
                     stream.write(json.dumps(record, ensure_ascii=False) + "\n")
+            gpu_status = (
+                "GPU {utilization_percent:.0f}% · VRAM {memory_used_mib:.0f} MiB utilisées · "
+                "{memory_free_mib:.0f} MiB libres · "
+                "{temperature_c:.0f}°C · {power_w:.0f} W".format(**gpu)
+                if gpu and all(value is not None for value in gpu.values())
+                else f"GPU {gpu.get('utilization_percent', 'n/a')}% · télémétrie indisponible"
+                if device.type == "cuda"
+                else "CPU"
+            )
+            loss_status = (
+                f"train_loss={logs['loss']:.4f} " if logs and "loss" in logs else ""
+            ) + (
+                f"validation_loss={logs['eval_loss']:.4f}" if logs and "eval_loss" in logs else ""
+            )
+            speed_status = (
+                f"{tokens_per_second:.1f} tokens/s · {samples_per_second:.2f} samples/s · "
+                f"{seconds_per_step:.2f} s/step · ETA totale {projected_seconds / 60:.1f} min"
+                if tokens_per_second is not None and samples_per_second is not None
+                else "débit en cours de mesure"
+            )
+            print(
+                f"[QLoRA {state.global_step}/{state.max_steps}] {gpu_status} · {speed_status} · {loss_status}",
+                flush=True,
+            )
 
     monitor = ProgressCallback()
     trainer.add_callback(monitor)
@@ -525,6 +660,127 @@ def run_sft(
     }
 
 
+def benchmark_sft(
+    model: "PeftModel",
+    tokenizer: "PreTrainedTokenizerBase",
+    train_dataset: "Dataset",
+    validation_dataset: "Dataset",
+    *,
+    profiles: Mapping[str, Mapping[str, Any]],
+    seed: int,
+    warmup_steps: int = 5,
+    benchmark_steps: int = 50,
+) -> list[dict[str, Any]]:
+    """Compare des profils SFT sans conserver les mises à jour temporaires des adaptateurs."""
+    import gc
+    from tempfile import TemporaryDirectory
+
+    import torch
+    from transformers import TrainerCallback
+
+    if model.device.type != "cuda":
+        raise RuntimeError("Le benchmark QLoRA doit être exécuté sur un GPU CUDA.")
+    if warmup_steps < 1 or benchmark_steps < 50 or benchmark_steps > 100:
+        raise ValueError("Le benchmark exige au moins un warm-up et entre 50 et 100 steps mesurés.")
+    trainable = [(parameter, parameter.detach().cpu().clone()) for parameter in model.parameters()
+                 if parameter.requires_grad]
+    if not trainable:
+        raise ValueError("Le benchmark requiert des paramètres LoRA entraînables.")
+    average_tokens = sum(map(len, train_dataset["input_ids"])) / len(train_dataset)
+
+    def restore_adapter() -> None:
+        with torch.no_grad():
+            for parameter, weights in trainable:
+                parameter.copy_(weights.to(device=parameter.device, dtype=parameter.dtype))
+
+    reports = []
+    with TemporaryDirectory(prefix="qlora-benchmark-") as temporary:
+        for profile_name, profile in profiles.items():
+            initial_batch = int(profile["per_device_train_batch_size"])
+            initial_accumulation = int(profile["gradient_accumulation_steps"])
+            attempts = (
+                [(64, 1), (32, 2), (16, 4), (8, 8)]
+                if (initial_batch, initial_accumulation) == (64, 1)
+                else [(initial_batch, initial_accumulation)]
+            )
+            for attempt_index, (batch_size, accumulation) in enumerate(attempts):
+                restore_adapter()
+                options = dict(profile)
+                options.update({
+                    "per_device_train_batch_size": batch_size,
+                    "per_device_eval_batch_size": batch_size,
+                    "gradient_accumulation_steps": accumulation,
+                    "output_dir": str(Path(temporary) / profile_name),
+                    "max_steps": warmup_steps + benchmark_steps,
+                    "eval_strategy": "no",
+                    "save_strategy": "no",
+                    "load_best_model_at_end": False,
+                    "logging_strategy": "no",
+                    "report_to": "none",
+                    "disable_tqdm": True,
+                })
+                trainer = None
+
+                class BenchmarkTimer(TrainerCallback):
+                    started: float | None = None
+                    elapsed: float | None = None
+
+                    def on_step_end(self, args, state, control, **kwargs):
+                        if state.global_step == warmup_steps:
+                            torch.cuda.synchronize(model.device)
+                            self.started = perf_counter()
+                        elif state.global_step == warmup_steps + benchmark_steps:
+                            torch.cuda.synchronize(model.device)
+                            if self.started is not None:
+                                self.elapsed = perf_counter() - self.started
+
+                timer = BenchmarkTimer()
+                try:
+                    trainer = build_sft_trainer(
+                        model, tokenizer, train_dataset, validation_dataset, options=options, seed=seed,
+                    )
+                    trainer.add_callback(timer)
+                    trainer.train()
+                    if timer.elapsed is None:
+                        raise RuntimeError(f"Le benchmark {profile_name} n’a pas terminé ses steps mesurés.")
+                    world_size = trainer.args.world_size
+                    effective_samples = batch_size * accumulation * world_size
+                    samples_per_second = effective_samples * benchmark_steps / timer.elapsed
+                    reports.append({
+                        "profile": profile_name,
+                        "batch_size": batch_size,
+                        "gradient_accumulation_steps": accumulation,
+                        "effective_batch_size": effective_samples,
+                        "warmup_steps": warmup_steps,
+                        "measured_steps": benchmark_steps,
+                        "elapsed_seconds": timer.elapsed,
+                        "seconds_per_step": timer.elapsed / benchmark_steps,
+                        "samples_per_second": samples_per_second,
+                        "tokens_per_second": average_tokens * samples_per_second,
+                        "attention_implementation": getattr(model.config, "_attn_implementation", "unknown"),
+                        "gpu": _gpu_telemetry(model.device.index or 0) if model.device.type == "cuda" else None,
+                    })
+                    break
+                except torch.cuda.OutOfMemoryError:
+                    if attempt_index == len(attempts) - 1:
+                        raise
+                    print(
+                        f"OOM benchmark {profile_name} à batch {batch_size}; "
+                        f"essai suivant avec batch {attempts[attempt_index + 1][0]}.",
+                        flush=True,
+                    )
+                finally:
+                    if trainer is not None:
+                        trainer.optimizer = None
+                        trainer.lr_scheduler = None
+                        del trainer
+                    restore_adapter()
+                    gc.collect()
+                    if model.device.type == "cuda":
+                        torch.cuda.empty_cache()
+    return reports
+
+
 def run_lora_experiment(
     trainer: "SFTTrainer",
     tokenizer: "PreTrainedTokenizerBase",
@@ -534,6 +790,7 @@ def run_lora_experiment(
     run_name: str,
     resume_from_checkpoint: str | bool | None = None,
     generation_settings: "GenerationSettings | None" = None,
+    trainer_factory: Callable[[int, int], "SFTTrainer"] | None = None,
 ) -> dict[str, Any]:
     """Exporte le suivi SFT et vérifie la génération après rechargement de l’adaptateur."""
     import torch
@@ -549,7 +806,69 @@ def run_lora_experiment(
     plot = root / "plots" / f"{run_name}_losses.png"
     predictions = root / "predictions" / f"{run_name}_reloaded.json"
     settings = generation_settings or GenerationSettings()
-    outcome = run_sft(trainer, resume_from_checkpoint=resume_from_checkpoint, progress_path=progress)
+    if trainer_factory is not None and (
+        trainer.args.per_device_train_batch_size != 64
+        or trainer.args.gradient_accumulation_steps != 1
+    ):
+        raise ValueError("Les reprises OOM doivent commencer à batch 64 et accumulation 1.")
+
+    outcome = None
+    if trainer_factory is None:
+        outcome = run_sft(trainer, resume_from_checkpoint=resume_from_checkpoint, progress_path=progress)
+    else:
+        import gc
+        from time import time
+        from transformers.trainer_utils import get_last_checkpoint
+
+        model = trainer.model
+        initial_weights = [
+            (parameter, parameter.detach().cpu().clone())
+            for parameter in model.parameters() if parameter.requires_grad
+        ]
+        output_dir = Path(trainer.args.output_dir)
+        retry_profiles = ((64, 1), (32, 2), (16, 4), (8, 8))
+        checkpoint = resume_from_checkpoint
+        for attempt_index, (batch_size, accumulation) in enumerate(retry_profiles):
+            attempt_started = time()
+            try:
+                if attempt_index:
+                    trainer = trainer_factory(batch_size, accumulation)
+                outcome = run_sft(
+                    trainer, resume_from_checkpoint=checkpoint, progress_path=progress,
+                )
+                break
+            except torch.cuda.OutOfMemoryError:
+                model.zero_grad(set_to_none=True)
+                if trainer is not None:
+                    trainer.optimizer = None
+                    trainer.lr_scheduler = None
+                    del trainer
+                    trainer = None
+                gc.collect()
+                torch.cuda.empty_cache()
+                if attempt_index == len(retry_profiles) - 1:
+                    raise
+                checkpoint = None
+                # Resume only from a checkpoint written by this run; otherwise restart from
+                # the original adapter weights before rebuilding the Trainer.
+                recent_checkpoint = get_last_checkpoint(str(output_dir))
+                if recent_checkpoint and Path(recent_checkpoint).stat().st_mtime >= attempt_started:
+                    checkpoint = recent_checkpoint
+                else:
+                    with torch.no_grad():
+                        for parameter, weights in initial_weights:
+                            parameter.copy_(weights.to(device=parameter.device, dtype=parameter.dtype))
+                    if resume_from_checkpoint:
+                        checkpoint = resume_from_checkpoint
+                torch.cuda.empty_cache()
+                print(
+                    f"CUDA OOM à batch {batch_size}; reprise au batch "
+                    f"{retry_profiles[attempt_index + 1][0]} / accumulation "
+                    f"{retry_profiles[attempt_index + 1][1]}.",
+                    flush=True,
+                )
+        if outcome is None:
+            raise RuntimeError("L’entraînement QLoRA s’est terminé sans métriques.")
     rows = _epoch_losses(trainer.state.log_history)
     overfitting_epochs = [
         current["epoch"]
