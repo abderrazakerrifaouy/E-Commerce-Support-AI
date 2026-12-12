@@ -1,8 +1,9 @@
-"""Collecte reprenable et évaluation du modèle de support de référence."""
+"""Métriques automatiques et collecte reprenable du modèle de référence."""
 
 import argparse
 import json
 import re
+from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import asdict
 from hashlib import sha256
@@ -25,6 +26,8 @@ RESULTS_DIR = PROJECT_ROOT / "results"
 BERTSCORE_MODEL = "distilbert/distilbert-base-uncased"
 BERTSCORE_REVISION = "12040accade4e8a0f71eabdb258fecc2e7e948be"
 BERTSCORE_LAYERS = 5
+_ROUGE_NAMES = ("rouge1", "rouge2", "rougeL")
+_BERTSCORE_NAMES = ("precision", "recall", "f1")
 _PREVIEW_INTENTS = ("check_cancellation_fee", "check_refund_policy", "track_order", "contact_human_agent")
 _DETAIL_PATTERNS = {
     "url": re.compile(r"https?://[^\s<>\]\)]+", re.IGNORECASE),
@@ -151,29 +154,55 @@ def _audit_row(row: dict[str, Any]) -> dict[str, Any]:
     return {"audit_flags": flags, "details_to_check": details}
 
 
-def score_predictions(checkpoint: dict[str, Any]) -> tuple[dict[str, Any], list[dict[str, Any]]]:
-    """Calcule les métriques de corpus et annote les lignes à relire."""
-    from collections import Counter
+def _paired_texts(
+    predictions: Sequence[str], references: Sequence[str],
+) -> tuple[list[str], list[str]]:
+    if isinstance(predictions, str) or isinstance(references, str):
+        raise TypeError("Fournir deux séquences de textes.")
+    predictions, references = list(predictions), list(references)
+    if not predictions or len(predictions) != len(references):
+        raise ValueError("Fournir au moins une paire, avec une référence par prédiction.")
+    if any(not isinstance(text, str) for corpus in (predictions, references) for text in corpus):
+        raise TypeError("Les prédictions et les références doivent être des chaînes de caractères.")
+    return predictions, references
 
+
+def compute_bleu(
+    predictions: Sequence[str], references: Sequence[str],
+) -> dict[str, float | str]:
+    """Calcule BLEU de corpus sur 100 et fournit la signature SacreBLEU."""
+    from sacrebleu.metrics import BLEU
+
+    predictions, references = _paired_texts(predictions, references)
+    metric = BLEU(tokenize="13a", smooth_method="exp", effective_order=False)
+    score = metric.corpus_score(predictions, [references])
+    return {"score": score.score, "signature": str(metric.get_signature())}
+
+
+def compute_rouge(
+    predictions: Sequence[str], references: Sequence[str],
+) -> dict[str, Any]:
+    """Renvoie les F1 de ROUGE-1, ROUGE-2 et ROUGE-L, moyens et par paire."""
+    from rouge_score.rouge_scorer import RougeScorer
+
+    predictions, references = _paired_texts(predictions, references)
+    scorer = RougeScorer(_ROUGE_NAMES, use_stemmer=True)
+    pairs = []
+    for prediction, reference in zip(predictions, references, strict=True):
+        scores = scorer.score(reference, prediction)
+        pairs.append({name: scores[name].fmeasure for name in _ROUGE_NAMES})
+    return {**{name: mean(pair[name] for pair in pairs) for name in _ROUGE_NAMES}, "per_example": pairs}
+
+
+def compute_bertscore(
+    predictions: Sequence[str], references: Sequence[str],
+) -> dict[str, Any]:
+    """Renvoie la précision, le rappel et le F1 BERTScore, moyens et par paire."""
     import torch
     from bert_score import BERTScorer
     from huggingface_hub import snapshot_download
-    from rouge_score.rouge_scorer import RougeScorer
-    from sacrebleu.metrics import BLEU
 
-    rows = checkpoint["rows"]
-    if not rows or len(rows) != checkpoint["protocol"]["expected_examples"]:
-        raise ValueError("Terminez la collecte du périmètre demandé avant de calculer ses métriques.")
-
-    predictions = [row["prediction"] for row in rows]
-    references = [row["reference"] for row in rows]
-    bleu_metric = BLEU(tokenize="13a")
-    bleu = bleu_metric.corpus_score(predictions, [references])
-    rouge_names = ("rouge1", "rouge2", "rougeL")
-    rouge_metric = RougeScorer(rouge_names, use_stemmer=True)
-    rouge = [rouge_metric.score(reference, prediction)
-             for reference, prediction in zip(references, predictions, strict=True)]
-
+    predictions, references = _paired_texts(predictions, references)
     encoder = snapshot_download(
         BERTSCORE_MODEL,
         revision=BERTSCORE_REVISION,
@@ -186,29 +215,71 @@ def score_predictions(checkpoint: dict[str, Any]) -> tuple[dict[str, Any], list[
         device="cuda" if torch.cuda.is_available() else "cpu",
         idf=False, rescale_with_baseline=False,
     )
-    # BERTScore met les embeddings en cache pour un appel. Limiter la taille
-    # de chaque appel évite de garder ceux de tout le Test en mémoire.
+    # Le cache d’embeddings est limité à la taille d’un bloc.
     chunk_size = 128
-    chunks = [scorer.score(predictions[i:i + chunk_size], references[i:i + chunk_size], batch_size=8)
-              for i in range(0, len(rows), chunk_size)]
-    precision, recall, f1 = (torch.cat(parts) for parts in zip(*chunks, strict=True))
+    pairs = []
+    for offset in range(0, len(predictions), chunk_size):
+        end = offset + chunk_size
+        scores = scorer.score(predictions[offset:end], references[offset:end], batch_size=8)
+        for values in zip(*(score.tolist() for score in scores), strict=True):
+            pairs.append(dict(zip(_BERTSCORE_NAMES, values, strict=True)))
+    return {
+        "model_id": BERTSCORE_MODEL,
+        "revision": BERTSCORE_REVISION,
+        "layers": BERTSCORE_LAYERS,
+        "version": version("bert-score"),
+        **{name: mean(pair[name] for pair in pairs) for name in _BERTSCORE_NAMES},
+        "per_example": pairs,
+    }
+
+
+def evaluate_predictions(
+    predictions: Sequence[str],
+    references: Sequence[str],
+    *,
+    output_path: str | Path | None = None,
+) -> dict[str, Any]:
+    """Évalue les paires dans leur ordre et enregistre éventuellement le rapport JSON."""
+    predictions, references = _paired_texts(predictions, references)
+    bleu = compute_bleu(predictions, references)
+    rouge = compute_rouge(predictions, references)
+    bertscore = compute_bertscore(predictions, references)
+    per_example = [
+        {"index": index, "rouge_f1": overlap, "bertscore": semantic}
+        for index, (overlap, semantic) in enumerate(zip(
+            rouge.pop("per_example"), bertscore.pop("per_example"), strict=True,
+        ))
+    ]
+    report = {
+        "evaluated_examples": len(predictions),
+        "bleu": bleu,
+        "rouge_f1": rouge,
+        "bertscore": bertscore,
+        "per_example": per_example,
+    }
+    if output_path is not None:
+        _write_json(Path(output_path), report)
+    return report
+
+
+def score_predictions(checkpoint: dict[str, Any]) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """Calcule les métriques de corpus et annote les lignes à relire."""
+    rows = checkpoint["rows"]
+    if not rows or len(rows) != checkpoint["protocol"]["expected_examples"]:
+        raise ValueError("Terminez la collecte du périmètre demandé avant de calculer ses métriques.")
+
+    metrics = evaluate_predictions([row["prediction"] for row in rows], [row["reference"] for row in rows])
+    per_example = metrics.pop("per_example")
     scored = [
-        {**row, **_audit_row(row), "rougeL_f1": overlap["rougeL"].fmeasure, "bertscore_f1": score}
-        for row, overlap, score in zip(rows, rouge, f1.tolist(), strict=True)
+        {**row, **_audit_row(row), "rougeL_f1": scores["rouge_f1"]["rougeL"], "bertscore_f1": scores["bertscore"]["f1"]}
+        for row, scores in zip(rows, per_example, strict=True)
     ]
     seconds = sum(batch["seconds"] for batch in checkpoint["batches"])
     flag_counts = Counter(flag for row in scored for flag in row["audit_flags"])
     summary = {
         "protocol": checkpoint["protocol"],
         "runtime": checkpoint["runtime"],
-        "evaluated_examples": len(rows),
-        "bleu": {"score": bleu.score, "signature": str(bleu_metric.get_signature())},
-        "rouge_f1": {name: mean(sample[name].fmeasure for sample in rouge) for name in rouge_names},
-        "bertscore": {
-            "model_id": BERTSCORE_MODEL, "revision": BERTSCORE_REVISION, "layers": BERTSCORE_LAYERS,
-            "version": version("bert-score"),
-            "precision": precision.mean().item(), "recall": recall.mean().item(), "f1": f1.mean().item(),
-        },
+        **metrics,
         "inference": {"generation_seconds": seconds, "seconds_per_example_amortized": seconds / len(rows),
                       "batches": len(checkpoint["batches"])},
         "audit_flag_counts": dict(flag_counts),
