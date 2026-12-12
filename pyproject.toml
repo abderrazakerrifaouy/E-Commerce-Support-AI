@@ -44,12 +44,16 @@ cpu = [
 ]
 gpu = [
     "torch; (sys_platform == 'linux' and platform_machine == 'x86_64') or (sys_platform == 'win32' and platform_machine == 'AMD64')",
+    "liger-kernel==0.7.0; sys_platform == 'linux' and platform_machine == 'x86_64'",
 ]
 
 [dependency-groups]
 dev = [
     "pytest",
 ]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
 
 [tool.uv]
 package = false

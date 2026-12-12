@@ -12,10 +12,10 @@ data:
 training:
   output_dir: models/qlora
   learning_rate: 0.0002
-  per_device_train_batch_size: 64
-  per_device_eval_batch_size: 64
-  gradient_accumulation_steps: 1
-  gradient_checkpointing: false
+  per_device_train_batch_size: 8
+  per_device_eval_batch_size: 4
+  gradient_accumulation_steps: 8
+  gradient_checkpointing: true
   max_length: 584
   num_train_epochs: 10
   dataloader_num_workers: 4
@@ -23,6 +23,9 @@ training:
   dataloader_persistent_workers: true
   dataloader_prefetch_factor: 2
   tf32: true
+  optim: adamw_torch_fused
+  group_by_length: true
+  loss_backend: auto
   eval_strategy: epoch
   save_strategy: epoch
   save_total_limit: 2
