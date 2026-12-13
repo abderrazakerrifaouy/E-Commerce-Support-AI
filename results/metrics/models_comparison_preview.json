@@ -1,0 +1,250 @@
+{
+  "protocol": {
+    "model_id": "Qwen/Qwen2.5-1.5B-Instruct",
+    "model_revision": "989aa7980e4cf806f80c7fef2b1adb7bc71aa306",
+    "system_prompt": "You are an e-commerce customer support assistant. Reply in the customer's language with courteous, practical steps for orders, delivery, returns, refunds, payments, or account access. Use verified order details and store policies. Ask only for the information needed to help, keep sensitive information private, and direct the customer to human support when a request needs verification or escalation.",
+    "strategy": "greedy",
+    "generation": {
+      "max_new_tokens": 96,
+      "batch_size": 8
+    },
+    "full_test_size": 2687,
+    "expected_examples": 4,
+    "scope": "apercu_test",
+    "examples_sha256": "6bbbe44d8743354d15112dca32572cd1be5d979881c164ebf7d201507d91d8e7",
+    "environment": {
+      "device": "cpu",
+      "hardware": "Intel64 Family 6 Model 140 Stepping 1, GenuineIntel",
+      "platform": "Windows",
+      "torch": "2.15.0+cpu",
+      "transformers": "4.57.6",
+      "peft": "0.22.0",
+      "bitsandbytes": "0.50.2",
+      "cuda": null,
+      "cpu_threads": 4
+    },
+    "timing_warmup_new_tokens": 2
+  },
+  "models": {
+    "baseline": {
+      "protocol": {
+        "model_id": "Qwen/Qwen2.5-1.5B-Instruct",
+        "model_revision": "989aa7980e4cf806f80c7fef2b1adb7bc71aa306",
+        "system_prompt": "You are an e-commerce customer support assistant. Reply in the customer's language with courteous, practical steps for orders, delivery, returns, refunds, payments, or account access. Use verified order details and store policies. Ask only for the information needed to help, keep sensitive information private, and direct the customer to human support when a request needs verification or escalation.",
+        "strategy": "greedy",
+        "generation": {
+          "max_new_tokens": 96,
+          "batch_size": 8
+        },
+        "full_test_size": 2687,
+        "expected_examples": 4,
+        "scope": "apercu_test",
+        "examples_sha256": "6bbbe44d8743354d15112dca32572cd1be5d979881c164ebf7d201507d91d8e7",
+        "variant": {
+          "name": "baseline",
+          "adapter": null,
+          "quantization": null
+        },
+        "environment": {
+          "device": "cpu",
+          "hardware": "Intel64 Family 6 Model 140 Stepping 1, GenuineIntel",
+          "platform": "Windows",
+          "torch": "2.15.0+cpu",
+          "transformers": "4.57.6",
+          "peft": "0.22.0",
+          "bitsandbytes": "0.50.2",
+          "cuda": null,
+          "cpu_threads": 4
+        },
+        "timing_warmup_new_tokens": 2
+      },
+      "runtime": {
+        "device": "cpu",
+        "dtype": "torch.bfloat16",
+        "transformers": "4.57.6",
+        "attention_implementation": "sdpa"
+      },
+      "evaluated_examples": 4,
+      "bleu": {
+        "score": 8.393288112281605,
+        "signature": "nrefs:1|case:mixed|eff:no|tok:13a|smooth:exp|version:2.6.0"
+      },
+      "rouge_f1": {
+        "rouge1": 0.3885494697230384,
+        "rouge2": 0.16274985300206318,
+        "rougeL": 0.26539536588522133
+      },
+      "bertscore": {
+        "model_id": "distilbert/distilbert-base-uncased",
+        "revision": "12040accade4e8a0f71eabdb258fecc2e7e948be",
+        "layers": 5,
+        "version": "0.3.13",
+        "precision": 0.8243475556373596,
+        "recall": 0.8178249448537827,
+        "f1": 0.8197835385799408
+      },
+      "inference": {
+        "generation_seconds": 73.11090269999113,
+        "seconds_per_example_amortized": 18.277725674997782,
+        "batches": 1,
+        "generated_tokens": 306,
+        "generated_tokens_per_second": 4.1854222653447986,
+        "peak_allocated_bytes": null
+      },
+      "audit_flag_counts": {
+        "limite_de_generation": 2,
+        "detail_non_etaye": 1
+      }
+    },
+    "lora": {
+      "protocol": {
+        "model_id": "Qwen/Qwen2.5-1.5B-Instruct",
+        "model_revision": "989aa7980e4cf806f80c7fef2b1adb7bc71aa306",
+        "system_prompt": "You are an e-commerce customer support assistant. Reply in the customer's language with courteous, practical steps for orders, delivery, returns, refunds, payments, or account access. Use verified order details and store policies. Ask only for the information needed to help, keep sensitive information private, and direct the customer to human support when a request needs verification or escalation.",
+        "strategy": "greedy",
+        "generation": {
+          "max_new_tokens": 96,
+          "batch_size": 8
+        },
+        "full_test_size": 2687,
+        "expected_examples": 4,
+        "scope": "apercu_test",
+        "examples_sha256": "6bbbe44d8743354d15112dca32572cd1be5d979881c164ebf7d201507d91d8e7",
+        "variant": {
+          "name": "lora",
+          "adapter": {
+            "config_sha256": "636e37f22448f6ab280a61aff87f6a1a5d68c784a6a4bf7fe8a087e8022ce0ea",
+            "weights_sha256": "c409494805cc02bd1e2e2b0441700f609739c72c5f8e13f87b9a69a3a6aa0078"
+          },
+          "quantization": null
+        },
+        "environment": {
+          "device": "cpu",
+          "hardware": "Intel64 Family 6 Model 140 Stepping 1, GenuineIntel",
+          "platform": "Windows",
+          "torch": "2.15.0+cpu",
+          "transformers": "4.57.6",
+          "peft": "0.22.0",
+          "bitsandbytes": "0.50.2",
+          "cuda": null,
+          "cpu_threads": 4
+        },
+        "timing_warmup_new_tokens": 2
+      },
+      "runtime": {
+        "device": "cpu",
+        "dtype": "torch.bfloat16",
+        "transformers": "4.57.6",
+        "attention_implementation": "sdpa"
+      },
+      "evaluated_examples": 4,
+      "bleu": {
+        "score": 18.713019812072417,
+        "signature": "nrefs:1|case:mixed|eff:no|tok:13a|smooth:exp|version:2.6.0"
+      },
+      "rouge_f1": {
+        "rouge1": 0.48296133887943243,
+        "rouge2": 0.24410597264370848,
+        "rougeL": 0.3582687979318611
+      },
+      "bertscore": {
+        "model_id": "distilbert/distilbert-base-uncased",
+        "revision": "12040accade4e8a0f71eabdb258fecc2e7e948be",
+        "layers": 5,
+        "version": "0.3.13",
+        "precision": 0.8524345457553864,
+        "recall": 0.8450622260570526,
+        "f1": 0.848591074347496
+      },
+      "inference": {
+        "generation_seconds": 84.92652729997644,
+        "seconds_per_example_amortized": 21.23163182499411,
+        "batches": 1,
+        "generated_tokens": 303,
+        "generated_tokens_per_second": 3.567789825312733,
+        "peak_allocated_bytes": null
+      },
+      "audit_flag_counts": {
+        "limite_de_generation": 2
+      }
+    },
+    "qlora": {
+      "protocol": {
+        "model_id": "Qwen/Qwen2.5-1.5B-Instruct",
+        "model_revision": "989aa7980e4cf806f80c7fef2b1adb7bc71aa306",
+        "system_prompt": "You are an e-commerce customer support assistant. Reply in the customer's language with courteous, practical steps for orders, delivery, returns, refunds, payments, or account access. Use verified order details and store policies. Ask only for the information needed to help, keep sensitive information private, and direct the customer to human support when a request needs verification or escalation.",
+        "strategy": "greedy",
+        "generation": {
+          "max_new_tokens": 96,
+          "batch_size": 8
+        },
+        "full_test_size": 2687,
+        "expected_examples": 4,
+        "scope": "apercu_test",
+        "examples_sha256": "6bbbe44d8743354d15112dca32572cd1be5d979881c164ebf7d201507d91d8e7",
+        "variant": {
+          "name": "qlora",
+          "adapter": {
+            "config_sha256": "3b1f01da23baeeebae41f020854b1e377329aa68c27fe80a8d675295992e4ad8",
+            "weights_sha256": "04dd860aa8bdc5d35ef91dfe51f066117e19712fc65f8972ac28a3548e17f875"
+          },
+          "quantization": {
+            "backend": "bitsandbytes",
+            "load_in_4bit": true,
+            "bnb_4bit_quant_type": "nf4",
+            "bnb_4bit_use_double_quant": true,
+            "bnb_4bit_compute_dtype": "bfloat16"
+          }
+        },
+        "environment": {
+          "device": "cpu",
+          "hardware": "Intel64 Family 6 Model 140 Stepping 1, GenuineIntel",
+          "platform": "Windows",
+          "torch": "2.15.0+cpu",
+          "transformers": "4.57.6",
+          "peft": "0.22.0",
+          "bitsandbytes": "0.50.2",
+          "cuda": null,
+          "cpu_threads": 4
+        },
+        "timing_warmup_new_tokens": 2
+      },
+      "runtime": {
+        "device": "cpu",
+        "dtype": "torch.bfloat16",
+        "transformers": "4.57.6",
+        "attention_implementation": "sdpa"
+      },
+      "evaluated_examples": 4,
+      "bleu": {
+        "score": 18.89071414611754,
+        "signature": "nrefs:1|case:mixed|eff:no|tok:13a|smooth:exp|version:2.6.0"
+      },
+      "rouge_f1": {
+        "rouge1": 0.5654797914326045,
+        "rouge2": 0.3665510564704113,
+        "rougeL": 0.46844697951775993
+      },
+      "bertscore": {
+        "model_id": "distilbert/distilbert-base-uncased",
+        "revision": "12040accade4e8a0f71eabdb258fecc2e7e948be",
+        "layers": 5,
+        "version": "0.3.13",
+        "precision": 0.8775047808885574,
+        "recall": 0.8650568574666977,
+        "f1": 0.8710666298866272
+      },
+      "inference": {
+        "generation_seconds": 215.67045520001557,
+        "seconds_per_example_amortized": 53.91761380000389,
+        "batches": 1,
+        "generated_tokens": 265,
+        "generated_tokens_per_second": 1.2287264834408385,
+        "peak_allocated_bytes": null
+      },
+      "audit_flag_counts": {
+        "limite_de_generation": 1
+      }
+    }
+  }
+}

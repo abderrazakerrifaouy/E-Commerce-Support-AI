@@ -1,0 +1,3 @@
+model,epochs_completed,training_seconds,mean_train_loss,best_validation_loss,best_validation_epoch,last_validation_loss,peak_training_vram_gib,peak_reserved_vram_gib,training_gpu,sources
+LoRA,6.0,12081.1995,0.5561038760157923,0.5932182669639587,4.0,0.6047778129577637,,,,"lora/trainer_state.json, lora/all_results.json"
+QLoRA,10.0,9401.2578,0.6119846319513661,0.6050155285613548,9.0,0.6053867216498429,,,,"qlora/trainer_state.json, qlora/all_results.json"

@@ -1,0 +1,115 @@
+{
+  "protocol": {
+    "model_id": "Qwen/Qwen2.5-1.5B-Instruct",
+    "model_revision": "989aa7980e4cf806f80c7fef2b1adb7bc71aa306",
+    "system_prompt": "You are an e-commerce customer support assistant. Reply in the customer's language with courteous, practical steps for orders, delivery, returns, refunds, payments, or account access. Use verified order details and store policies. Ask only for the information needed to help, keep sensitive information private, and direct the customer to human support when a request needs verification or escalation.",
+    "strategy": "greedy",
+    "generation": {
+      "max_new_tokens": 96,
+      "batch_size": 8
+    },
+    "full_test_size": 2687,
+    "expected_examples": 4,
+    "scope": "apercu_test",
+    "examples_sha256": "6bbbe44d8743354d15112dca32572cd1be5d979881c164ebf7d201507d91d8e7",
+    "variant": {
+      "name": "lora",
+      "adapter": {
+        "config_sha256": "636e37f22448f6ab280a61aff87f6a1a5d68c784a6a4bf7fe8a087e8022ce0ea",
+        "weights_sha256": "c409494805cc02bd1e2e2b0441700f609739c72c5f8e13f87b9a69a3a6aa0078"
+      },
+      "quantization": null
+    },
+    "environment": {
+      "device": "cpu",
+      "hardware": "Intel64 Family 6 Model 140 Stepping 1, GenuineIntel",
+      "platform": "Windows",
+      "torch": "2.15.0+cpu",
+      "transformers": "4.57.6",
+      "peft": "0.22.0",
+      "bitsandbytes": "0.50.2",
+      "cuda": null,
+      "cpu_threads": 4
+    },
+    "timing_warmup_new_tokens": 2
+  },
+  "runtime": {
+    "device": "cpu",
+    "dtype": "torch.bfloat16",
+    "transformers": "4.57.6",
+    "attention_implementation": "sdpa"
+  },
+  "batches": [
+    {
+      "batch_id": 0,
+      "examples": 4,
+      "seconds": 84.92652729997644
+    }
+  ],
+  "rows": [
+    {
+      "test_index": 378,
+      "instruction": "can I check the early termination fee?",
+      "reference": "Positively! I can assist you in checking the early termination fee. Please provide me with your account details so I can access the necessary information.",
+      "category": "CANCEL",
+      "intent": "check_cancellation_fee",
+      "prediction": "I'll do my best! To check the early termination fee, you can refer to the terms and conditions section of your contract or contact our customer service team for further assistance.",
+      "generated_tokens": 36,
+      "stopped_on_eos": true,
+      "batch_id": 0,
+      "audit_flags": [],
+      "details_to_check": {},
+      "rougeL_f1": 0.2807017543859649,
+      "bertscore_f1": 0.837916910648346
+    },
+    {
+      "test_index": 606,
+      "instruction": "can you help me seeing your refund policy?",
+      "reference": "Unquestionably! I understand that you would like assistance in accessing and reviewing our refund policy. Our refund policy is available on our website, and I'll guide you on how to find it.\n\nTo view our refund policy, you can follow these steps:\n1. Go to our website at {{Website URL}}.\n2. Navigate to the \"Support\" or \"Customer Service\" section of the website.\n3. Look for the \"Refund Policy\" or \"Returns and Refunds\" link.\n4. Click on the link to access the detailed refund policy document.\n\nIf you're having trouble locating the refund policy, our customer support team is available to assist you. They can provide a direct link or answer any questions you have about our refund policy. Please reach out to our customer support at {{Customer Support Phone Number}} during {{Customer Support Hours}} or use the Live Chat feature on our website.\n\nRemember, it's important to review our refund policy to understand the specific conditions and requirements for requesting a refund. If you have any further questions or need additional clarification, feel free to ask. We're here to help!",
+      "category": "REFUND",
+      "intent": "check_refund_policy",
+      "prediction": "I'll make it happen! I'm here to assist you in understanding our refund policy. Our refund policy is designed to ensure that you have a seamless experience with us. Here are the key points:\n\n1. **Product/Service Defect:** If you receive a product or service that is defective or does not meet your expectations, you may be eligible for a refund.\n\n2. **Cancellation within Grace Period:** If you change your mind about a purchase and decide to cancel within the",
+      "generated_tokens": 96,
+      "stopped_on_eos": false,
+      "batch_id": 0,
+      "audit_flags": [
+        "limite_de_generation"
+      ],
+      "details_to_check": {},
+      "rougeL_f1": 0.18796992481203006,
+      "bertscore_f1": 0.776396632194519
+    },
+    {
+      "test_index": 2490,
+      "instruction": "help seeing order {{Order Number}} status",
+      "reference": "We're here for you! I'm aware that you need assistance in checking the status of your order with the number {{Order Number}}. To help you with that, please visit our website and access the '{{Order Status}}' section. There, you will find all the details regarding the current status of your order. If you have any other questions or need further assistance, feel free to ask. I'm here to provide you with the support you need every step of the way.",
+      "category": "ORDER",
+      "intent": "track_order",
+      "prediction": "Thank you for reaching out! I'm here to assist you in checking the status of your order with the order number {{Order Number}}. To view the current status, please visit the '{{Order Status}}' section on our website. If you have any other questions or need further assistance, feel free to ask. I'm here to ensure you have a seamless experience!",
+      "generated_tokens": 75,
+      "stopped_on_eos": true,
+      "batch_id": 0,
+      "audit_flags": [],
+      "details_to_check": {},
+      "rougeL_f1": 0.5793103448275863,
+      "bertscore_f1": 0.9211061596870422
+    },
+    {
+      "test_index": 986,
+      "instruction": "I have to spak to someone",
+      "reference": "Thank you for reaching out! I completely understand that you have a need to speak to someone. Rest assured, I'm here to assist you with that. To ensure we connect you with the most suitable representative, could you please provide me with a bit more information about the nature of your inquiry? This will enable us to expedite the process and deliver the best possible support. Your understanding and cooperation are truly appreciated.",
+      "category": "CONTACT",
+      "intent": "contact_human_agent",
+      "prediction": "We're here to help! I take note that you need to speak to someone. Our team of dedicated human agents is here to assist you. To connect with a representative, please provide me with a few more details about your query or concern. This will help us ensure that the right person is available to address your specific needs. Your insights empower us to provide you with the most personalized assistance. While we gather the necessary information, please bear with us for a moment. We appreciate",
+      "generated_tokens": 96,
+      "stopped_on_eos": false,
+      "batch_id": 0,
+      "audit_flags": [
+        "limite_de_generation"
+      ],
+      "details_to_check": {},
+      "rougeL_f1": 0.3850931677018633,
+      "bertscore_f1": 0.8589445948600769
+    }
+  ]
+}

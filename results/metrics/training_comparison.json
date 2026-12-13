@@ -1,0 +1,36 @@
+{
+  "runs": [
+    {
+      "model": "LoRA",
+      "epochs_completed": 6.0,
+      "training_seconds": 12081.1995,
+      "mean_train_loss": 0.5561038760157923,
+      "best_validation_loss": 0.5932182669639587,
+      "best_validation_epoch": 4.0,
+      "last_validation_loss": 0.6047778129577637,
+      "peak_training_vram_gib": null,
+      "peak_reserved_vram_gib": null,
+      "training_gpu": null,
+      "sources": [
+        "lora/trainer_state.json",
+        "lora/all_results.json"
+      ]
+    },
+    {
+      "model": "QLoRA",
+      "epochs_completed": 10.0,
+      "training_seconds": 9401.2578,
+      "mean_train_loss": 0.6119846319513661,
+      "best_validation_loss": 0.6050155285613548,
+      "best_validation_epoch": 9.0,
+      "last_validation_loss": 0.6053867216498429,
+      "peak_training_vram_gib": null,
+      "peak_reserved_vram_gib": null,
+      "training_gpu": null,
+      "sources": [
+        "qlora/trainer_state.json",
+        "qlora/all_results.json"
+      ]
+    }
+  ]
+}

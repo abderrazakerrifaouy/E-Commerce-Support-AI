@@ -1,14 +1,16 @@
 """Chargement de Qwen et génération reproductible des réponses de support."""
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 from time import perf_counter
 from typing import TYPE_CHECKING
 
 from src.preprocessing import SYSTEM_PROMPT
 
 if TYPE_CHECKING:
-    from transformers import PreTrainedModel, PreTrainedTokenizerBase
+    from peft import PeftModel
+    from transformers import BitsAndBytesConfig, PreTrainedModel, PreTrainedTokenizerBase
 
 
 MODEL_ID = "Qwen/Qwen2.5-1.5B-Instruct"
@@ -38,7 +40,9 @@ class GeneratedBatch:
     seconds: float
 
 
-def load_base_model() -> tuple["PreTrainedModel", "PreTrainedTokenizerBase"]:
+def load_base_model(
+    *, quantization_config: "BitsAndBytesConfig | None" = None,
+) -> tuple["PreTrainedModel", "PreTrainedTokenizerBase"]:
     """Charge le checkpoint et le tokenizer de référence du projet."""
     import torch
     from transformers import AutoModelForCausalLM, AutoTokenizer
@@ -48,6 +52,7 @@ def load_base_model() -> tuple["PreTrainedModel", "PreTrainedTokenizerBase"]:
     if device.startswith("cuda") and not torch.cuda.is_bf16_supported(including_emulation=False):
         dtype = torch.float16
 
+    options = {} if quantization_config is None else {"quantization_config": quantization_config}
     tokenizer = AutoTokenizer.from_pretrained(MODEL_ID, revision=MODEL_REVISION, token=False)
     model = AutoModelForCausalLM.from_pretrained(
         MODEL_ID,
@@ -57,8 +62,40 @@ def load_base_model() -> tuple["PreTrainedModel", "PreTrainedTokenizerBase"]:
         low_cpu_mem_usage=True,
         use_safetensors=True,
         token=False,
+        **options,
     ).eval()
     return model, tokenizer
+
+
+def load_adapter_model(
+    adapter_dir: str | Path,
+    *,
+    quantization: Mapping[str, str | bool] | None = None,
+) -> tuple["PeftModel", "PreTrainedTokenizerBase"]:
+    """Recharge un adaptateur LoRA sur Qwen, éventuellement quantifié en 4 bits."""
+    import torch
+    from peft import PeftModel
+
+    directory = Path(adapter_dir)
+    if not (directory / "adapter_config.json").is_file() or not (directory / "adapter_model.safetensors").is_file():
+        raise FileNotFoundError(f"Export PEFT incomplet dans {directory} (configuration et poids requis).")
+
+    config = None
+    if quantization is not None:
+        from src.training import build_4bit_config
+
+        requested = quantization["bnb_4bit_compute_dtype"]
+        if requested not in {"auto", "bfloat16", "float16"}:
+            raise ValueError("bnb_4bit_compute_dtype doit valoir auto, bfloat16 ou float16.")
+        bf16_available = not torch.cuda.is_available() or torch.cuda.is_bf16_supported(including_emulation=False)
+        if requested == "bfloat16" and not bf16_available:
+            raise ValueError("Ce GPU ne prend pas en charge BF16. Choisissez float16 ou auto pour le calcul 4 bits.")
+        compute_dtype = torch.bfloat16 if bf16_available and requested != "float16" else torch.float16
+        config = build_4bit_config(quantization, compute_dtype=compute_dtype)
+
+    base, tokenizer = load_base_model(quantization_config=config)
+    model = PeftModel.from_pretrained(base, str(directory), is_trainable=False, device_map={"": str(base.device)})
+    return model.eval(), tokenizer
 
 
 def generate_responses(
