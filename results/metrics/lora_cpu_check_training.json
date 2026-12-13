@@ -1,0 +1,46 @@
+{
+  "train": {
+    "train_runtime": 101.5222,
+    "train_samples_per_second": 0.02,
+    "train_steps_per_second": 0.02,
+    "train_loss": 1.1432260274887085,
+    "epoch": 2.0
+  },
+  "validation": {
+    "eval_loss": 1.2090786695480347,
+    "eval_runtime": 13.5238,
+    "eval_samples_per_second": 0.074,
+    "eval_steps_per_second": 0.074,
+    "eval_entropy": 1.734375,
+    "eval_num_tokens": 282.0,
+    "eval_mean_token_accuracy": 0.6666666865348816
+  },
+  "best_checkpoint": "C:\\Users\\safiy\\Desktop\\les brief\\E-Commerce Support AI\\models\\lora\\cpu_check\\checkpoint-2",
+  "adapter_dir": "C:\\Users\\safiy\\Desktop\\les brief\\E-Commerce Support AI\\models\\lora\\cpu_check\\best_adapter",
+  "training_seconds": 101.97413120001147,
+  "resources": {
+    "device": "cpu",
+    "process_ram_bytes": 4038983680,
+    "available_ram_bytes": 670679040,
+    "cuda": null
+  },
+  "train_examples": 1,
+  "validation_examples": 1,
+  "epochs_completed": 2.0,
+  "epochs_limit": 2,
+  "epoch_losses": [
+    {
+      "epoch": 1.0,
+      "step": 1,
+      "train_loss": 1.2626,
+      "eval_loss": 1.2756454944610596
+    },
+    {
+      "epoch": 2.0,
+      "step": 2,
+      "train_loss": 1.0238,
+      "eval_loss": 1.2090786695480347
+    }
+  ],
+  "overfitting_signal_epochs": []
+}

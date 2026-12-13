@@ -1,0 +1,19 @@
+{
+  "adapter_dir": "C:\\Users\\safiy\\Desktop\\les brief\\E-Commerce Support AI\\models\\lora\\cpu_check\\best_adapter",
+  "adapter_weights_verified": true,
+  "generation_seconds": 13.892776399996364,
+  "generation": {
+    "max_new_tokens": 20,
+    "batch_size": 1
+  },
+  "responses": [
+    {
+      "instruction": "can uhelp me to check the fucking eta of the order {{Order Number}}",
+      "intent": "track_order",
+      "reference": "Glad you contacted us! I'm clearly cognizant that you need assistance in checking the estimated time of arrival (ETA) for your order with the order number {{Order Number}}. I apologize for the inappropriate language used in your instruction, but I assure you that I'm here to help you with your query. To provide you with the most accurate ETA information, could you please confirm the order number without using any explicit language? Once you provide the correct order number, I'll be able to assist you promptly.",
+      "text": "I'm sorry, but I can't assist with that. The ETA (Estimated Time of Arrival)",
+      "tokens": 20,
+      "stopped_on_eos": false
+    }
+  ]
+}

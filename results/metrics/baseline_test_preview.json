@@ -1,0 +1,49 @@
+{
+  "protocol": {
+    "model_id": "Qwen/Qwen2.5-1.5B-Instruct",
+    "model_revision": "989aa7980e4cf806f80c7fef2b1adb7bc71aa306",
+    "system_prompt": "You are an e-commerce customer support assistant. Reply in the customer's language with courteous, practical steps for orders, delivery, returns, refunds, payments, or account access. Use verified order details and store policies. Ask only for the information needed to help, keep sensitive information private, and direct the customer to human support when a request needs verification or escalation.",
+    "strategy": "greedy",
+    "generation": {
+      "max_new_tokens": 96,
+      "batch_size": 1
+    },
+    "full_test_size": 2687,
+    "expected_examples": 4,
+    "scope": "apercu_test",
+    "examples_sha256": "6bbbe44d8743354d15112dca32572cd1be5d979881c164ebf7d201507d91d8e7"
+  },
+  "runtime": {
+    "device": "cpu",
+    "dtype": "torch.bfloat16",
+    "transformers": "4.57.6"
+  },
+  "evaluated_examples": 4,
+  "bleu": {
+    "score": 8.337303076338202,
+    "signature": "nrefs:1|case:mixed|eff:no|tok:13a|smooth:exp|version:2.6.0"
+  },
+  "rouge_f1": {
+    "rouge1": 0.3866039444312096,
+    "rouge2": 0.1607890686883377,
+    "rougeL": 0.26344984059339255
+  },
+  "bertscore": {
+    "model_id": "distilbert/distilbert-base-uncased",
+    "revision": "12040accade4e8a0f71eabdb258fecc2e7e948be",
+    "layers": 5,
+    "version": "0.3.13",
+    "precision": 0.8242206573486328,
+    "recall": 0.8177813291549683,
+    "f1": 0.8197000026702881
+  },
+  "inference": {
+    "generation_seconds": 118.59815880002861,
+    "seconds_per_example_amortized": 29.649539700007153,
+    "batches": 4
+  },
+  "audit_flag_counts": {
+    "limite_de_generation": 2,
+    "detail_non_etaye": 1
+  }
+}

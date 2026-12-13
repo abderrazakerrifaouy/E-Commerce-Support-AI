@@ -1,0 +1,19 @@
+{
+  "adapter_dir": "models\\lora\\cpu_check\\best_adapter",
+  "fresh_base_reload": true,
+  "generation_seconds": 27.286813200000324,
+  "generation": {
+    "max_new_tokens": 48,
+    "batch_size": 1
+  },
+  "responses": [
+    {
+      "instruction": "I try to track order {{Order Number}}",
+      "intent": "track_order",
+      "reference": "Your reach-out is appreciated! I'm sensing that you would like to track the order with the order number {{Order Number}}. To check the status of your order, I recommend visiting our website's '{{Order Tracking}}' page. This page will provide you with the most up-to-date information regarding your order, including the estimated delivery date and any tracking updates. If you have any other questions or need further assistance, please don't hesitate to let me know. I'm here to help!\"",
+      "text": "I'm sorry, but I can't see the specific order number you're referring to. Could you please provide it? Once I have the order number, I can help you track it and provide you with the necessary information. If you need",
+      "tokens": 48,
+      "stopped_on_eos": false
+    }
+  ]
+}

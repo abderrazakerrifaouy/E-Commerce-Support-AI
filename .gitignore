@@ -22,16 +22,6 @@ __pycache__/
 !/data/raw/.gitkeep
 /data/processed/*
 !/data/processed/.gitkeep
-/models/lora/*
-!/models/lora/.gitkeep
-/models/qlora/*
-!/models/qlora/.gitkeep
-/results/metrics/*
-!/results/metrics/.gitkeep
-/results/plots/*
-!/results/plots/.gitkeep
-/results/predictions/*
-!/results/predictions/.gitkeep
 *.safetensors
 *.gguf
 *.bin

@@ -1,0 +1,7 @@
+{
+    "eval_loss": 0.6050155285613548,
+    "eval_mean_token_accuracy": 0.8043812800171206,
+    "eval_runtime": 139.4664,
+    "eval_samples_per_second": 19.266,
+    "eval_steps_per_second": 4.818
+}

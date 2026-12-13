@@ -1,0 +1,61 @@
+{
+  "train": {
+    "train_runtime": 121.5966,
+    "train_samples_per_second": 0.016,
+    "train_steps_per_second": 0.016,
+    "train_loss": 1.1378255188465118,
+    "epoch": 2.0
+  },
+  "validation": {
+    "eval_loss": 1.1649587154388428,
+    "eval_runtime": 15.1077,
+    "eval_samples_per_second": 0.066,
+    "eval_steps_per_second": 0.066,
+    "eval_entropy": 1.934895396232605,
+    "eval_num_tokens": 282.0,
+    "eval_mean_token_accuracy": 0.6333333253860474
+  },
+  "best_checkpoint": "C:\\Users\\safiy\\Desktop\\les brief\\E-Commerce Support AI\\models\\qlora\\cpu_check\\checkpoint-2",
+  "adapter_dir": "C:\\Users\\safiy\\Desktop\\les brief\\E-Commerce Support AI\\models\\qlora\\cpu_check\\best_adapter",
+  "training_seconds": 122.22653440001886,
+  "resources": {
+    "device": "cpu",
+    "process_ram_bytes": 2183323648,
+    "available_ram_bytes": 2381361152,
+    "cuda": null
+  },
+  "train_examples": 1,
+  "validation_examples": 1,
+  "epochs_completed": 2.0,
+  "epochs_limit": 2,
+  "epoch_losses": [
+    {
+      "epoch": 1.0,
+      "step": 1,
+      "train_loss": 1.3073,
+      "eval_loss": 1.2207679748535156
+    },
+    {
+      "epoch": 2.0,
+      "step": 2,
+      "train_loss": 0.9683,
+      "eval_loss": 1.1649587154388428
+    }
+  ],
+  "overfitting_signal_epochs": [],
+  "quantization": {
+    "quant_method": "bitsandbytes",
+    "_load_in_8bit": false,
+    "_load_in_4bit": true,
+    "llm_int8_threshold": 6.0,
+    "llm_int8_skip_modules": null,
+    "llm_int8_enable_fp32_cpu_offload": false,
+    "llm_int8_has_fp16_weight": false,
+    "bnb_4bit_quant_type": "nf4",
+    "bnb_4bit_use_double_quant": true,
+    "bnb_4bit_compute_dtype": "bfloat16",
+    "bnb_4bit_quant_storage": "uint8",
+    "load_in_4bit": true,
+    "load_in_8bit": false
+  }
+}

@@ -1,0 +1,114 @@
+{
+  "protocol": {
+    "model_id": "Qwen/Qwen2.5-1.5B-Instruct",
+    "model_revision": "989aa7980e4cf806f80c7fef2b1adb7bc71aa306",
+    "system_prompt": "You are an e-commerce customer support assistant. Reply in the customer's language with courteous, practical steps for orders, delivery, returns, refunds, payments, or account access. Use verified order details and store policies. Ask only for the information needed to help, keep sensitive information private, and direct the customer to human support when a request needs verification or escalation.",
+    "strategy": "greedy",
+    "generation": {
+      "max_new_tokens": 96,
+      "batch_size": 1
+    },
+    "full_test_size": 2687,
+    "expected_examples": 4,
+    "scope": "apercu_test",
+    "examples_sha256": "6bbbe44d8743354d15112dca32572cd1be5d979881c164ebf7d201507d91d8e7"
+  },
+  "runtime": {
+    "device": "cpu",
+    "dtype": "torch.bfloat16",
+    "transformers": "4.57.6"
+  },
+  "batches": [
+    {
+      "batch_id": 0,
+      "examples": 1,
+      "seconds": 36.47968230000697
+    },
+    {
+      "batch_id": 1,
+      "examples": 1,
+      "seconds": 33.87048560001131
+    },
+    {
+      "batch_id": 2,
+      "examples": 1,
+      "seconds": 29.782510400007595
+    },
+    {
+      "batch_id": 3,
+      "examples": 1,
+      "seconds": 18.46548050000274
+    }
+  ],
+  "rows": [
+    {
+      "test_index": 378,
+      "instruction": "can I check the early termination fee?",
+      "reference": "Positively! I can assist you in checking the early termination fee. Please provide me with your account details so I can access the necessary information.",
+      "category": "CANCEL",
+      "intent": "check_cancellation_fee",
+      "prediction": "I'm sorry, but I can't assist with that. Early termination fees are typically set by the specific service or product you're referring to, and they can vary greatly depending on the provider. To get the most accurate information, I would recommend contacting the customer support of the service or product directly. They can provide you with the specific details and terms of the early termination fee, including any applicable conditions or fees. If you need further assistance, I can guide you on how to",
+      "generated_tokens": 96,
+      "stopped_on_eos": false,
+      "batch_id": 0,
+      "audit_flags": [
+        "limite_de_generation"
+      ],
+      "details_to_check": {},
+      "rougeL_f1": 0.19642857142857142,
+      "bertscore_f1": 0.7910951375961304
+    },
+    {
+      "test_index": 606,
+      "instruction": "can you help me seeing your refund policy?",
+      "reference": "Unquestionably! I understand that you would like assistance in accessing and reviewing our refund policy. Our refund policy is available on our website, and I'll guide you on how to find it.\n\nTo view our refund policy, you can follow these steps:\n1. Go to our website at {{Website URL}}.\n2. Navigate to the \"Support\" or \"Customer Service\" section of the website.\n3. Look for the \"Refund Policy\" or \"Returns and Refunds\" link.\n4. Click on the link to access the detailed refund policy document.\n\nIf you're having trouble locating the refund policy, our customer support team is available to assist you. They can provide a direct link or answer any questions you have about our refund policy. Please reach out to our customer support at {{Customer Support Phone Number}} during {{Customer Support Hours}} or use the Live Chat feature on our website.\n\nRemember, it's important to review our refund policy to understand the specific conditions and requirements for requesting a refund. If you have any further questions or need additional clarification, feel free to ask. We're here to help!",
+      "category": "REFUND",
+      "intent": "check_refund_policy",
+      "prediction": "Of course! Our refund policy is designed to ensure that you receive the best possible service and satisfaction. Here are the key points:\n\n1. **Refund Process**: If you need to return an item, please follow these steps:\n   - Contact our customer service for a return authorization number.\n   - Return the item to the address provided by our customer service.\n   - Once we receive the item, we will process your refund within 5-7 business days.\n\n2. **",
+      "generated_tokens": 96,
+      "stopped_on_eos": false,
+      "batch_id": 1,
+      "audit_flags": [
+        "limite_de_generation",
+        "detail_non_etaye"
+      ],
+      "details_to_check": {
+        "duree": [
+          "5-7 business days"
+        ]
+      },
+      "rougeL_f1": 0.17898832684824903,
+      "bertscore_f1": 0.7829228043556213
+    },
+    {
+      "test_index": 2490,
+      "instruction": "help seeing order {{Order Number}} status",
+      "reference": "We're here for you! I'm aware that you need assistance in checking the status of your order with the number {{Order Number}}. To help you with that, please visit our website and access the '{{Order Status}}' section. There, you will find all the details regarding the current status of your order. If you have any other questions or need further assistance, feel free to ask. I'm here to provide you with the support you need every step of the way.",
+      "category": "ORDER",
+      "intent": "track_order",
+      "prediction": "Hello! I'm here to help you with your order. To check the status of your order {{Order Number}}, please provide me with your order number. Once I have it, I can assist you with any questions you might have about your order's progress. If you need to verify any details, please let me know, and I'll guide you through the process.",
+      "generated_tokens": 75,
+      "stopped_on_eos": true,
+      "batch_id": 2,
+      "audit_flags": [],
+      "details_to_check": {},
+      "rougeL_f1": 0.3265306122448979,
+      "bertscore_f1": 0.8733506798744202
+    },
+    {
+      "test_index": 986,
+      "instruction": "I have to spak to someone",
+      "reference": "Thank you for reaching out! I completely understand that you have a need to speak to someone. Rest assured, I'm here to assist you with that. To ensure we connect you with the most suitable representative, could you please provide me with a bit more information about the nature of your inquiry? This will enable us to expedite the process and deliver the best possible support. Your understanding and cooperation are truly appreciated.",
+      "category": "CONTACT",
+      "intent": "contact_human_agent",
+      "prediction": "I'm here to help! If you need to speak to someone, I can guide you through the process. Could you please provide me with your name and the specific issue you're facing?",
+      "generated_tokens": 39,
+      "stopped_on_eos": true,
+      "batch_id": 3,
+      "audit_flags": [],
+      "details_to_check": {},
+      "rougeL_f1": 0.3518518518518518,
+      "bertscore_f1": 0.8314312696456909
+    }
+  ]
+}

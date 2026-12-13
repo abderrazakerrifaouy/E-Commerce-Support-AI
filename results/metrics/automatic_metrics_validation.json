@@ -1,0 +1,75 @@
+{
+  "evaluated_examples": 4,
+  "bleu": {
+    "score": 26.903771138066357,
+    "signature": "nrefs:1|case:mixed|eff:no|tok:13a|smooth:exp|version:2.6.0"
+  },
+  "rouge_f1": {
+    "rouge1": 0.375,
+    "rouge2": 0.3333333333333333,
+    "rougeL": 0.375
+  },
+  "bertscore": {
+    "model_id": "distilbert/distilbert-base-uncased",
+    "revision": "12040accade4e8a0f71eabdb258fecc2e7e948be",
+    "layers": 5,
+    "version": "0.3.13",
+    "precision": 0.6500006020069122,
+    "recall": 0.6462704837322235,
+    "f1": 0.6481148600578308
+  },
+  "per_example": [
+    {
+      "index": 0,
+      "rouge_f1": {
+        "rouge1": 1.0,
+        "rouge2": 1.0,
+        "rougeL": 1.0
+      },
+      "bertscore": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      }
+    },
+    {
+      "index": 1,
+      "rouge_f1": {
+        "rouge1": 0.5,
+        "rouge2": 0.3333333333333333,
+        "rougeL": 0.5
+      },
+      "bertscore": {
+        "precision": 0.919562578201294,
+        "recall": 0.919562578201294,
+        "f1": 0.919562578201294
+      }
+    },
+    {
+      "index": 2,
+      "rouge_f1": {
+        "rouge1": 0.0,
+        "rouge2": 0.0,
+        "rougeL": 0.0
+      },
+      "bertscore": {
+        "precision": 0.680439829826355,
+        "recall": 0.6655193567276001,
+        "f1": 0.6728968620300293
+      }
+    },
+    {
+      "index": 3,
+      "rouge_f1": {
+        "rouge1": 0.0,
+        "rouge2": 0.0,
+        "rougeL": 0
+      },
+      "bertscore": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      }
+    }
+  ]
+}

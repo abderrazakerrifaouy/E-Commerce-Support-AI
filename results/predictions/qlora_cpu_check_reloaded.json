@@ -1,0 +1,19 @@
+{
+  "adapter_dir": "C:\\Users\\safiy\\Desktop\\les brief\\E-Commerce Support AI\\models\\qlora\\cpu_check\\best_adapter",
+  "adapter_weights_verified": true,
+  "generation_seconds": 73.02547320001759,
+  "generation": {
+    "max_new_tokens": 32,
+    "batch_size": 1
+  },
+  "responses": [
+    {
+      "instruction": "I try to track order {{Order Number}}",
+      "intent": "track_order",
+      "reference": "Your reach-out is appreciated! I'm sensing that you would like to track the order with the order number {{Order Number}}. To check the status of your order, I recommend visiting our website's '{{Order Tracking}}' page. This page will provide you with the most up-to-date information regarding your order, including the estimated delivery date and any tracking updates. If you have any other questions or need further assistance, please don't hesitate to let me know. I'm here to help!\"",
+      "text": "I'm sorry, but I'm unable to provide the specific order tracking information for your order. However, I can guide you through the steps to track your order",
+      "tokens": 32,
+      "stopped_on_eos": false
+    }
+  ]
+}
