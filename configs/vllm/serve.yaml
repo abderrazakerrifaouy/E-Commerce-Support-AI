@@ -1,0 +1,14 @@
+host: 127.0.0.1
+port: 8000
+served-model-name: e-commerce-support
+dtype: bfloat16
+load-format: safetensors
+max-model-len: 2048
+gpu-memory-utilization: 0.80
+max-num-seqs: 8
+max-num-batched-tokens: 4096
+enable-prefix-caching: true
+enable-chunked-prefill: true
+generation-config: auto
+override-generation-config:
+  temperature: 0.0

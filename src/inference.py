@@ -1,13 +1,17 @@
 """Chargement de Qwen et génération reproductible des réponses de support."""
 
 import json
+import os
+import subprocess
+import sys
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from hashlib import file_digest
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from time import perf_counter
+from time import monotonic, perf_counter, sleep
 from typing import TYPE_CHECKING
+from urllib.parse import urlsplit
 
 if TYPE_CHECKING:
     from peft import PeftModel
@@ -19,6 +23,8 @@ MODEL_REVISION = "989aa7980e4cf806f80c7fef2b1adb7bc71aa306"
 MODELS_DIR = Path(__file__).resolve().parents[1] / "models"
 FINAL_MODEL_DIR = MODELS_DIR / "final"
 FINAL_MODEL_NAME = "e-commerce-support"
+VLLM_CONFIG_PATH = MODELS_DIR.parent / "configs" / "vllm" / "serve.yaml"
+VLLM_LOG_PATH = MODELS_DIR.parent / ".cache" / "vllm" / "server.log"
 VLLM_MAX_MODEL_LEN = 2048
 _SMOKE_PROMPT = "How can I check the delivery status of my order?"
 
@@ -313,8 +319,6 @@ def export_final_model(
 
 def verify_final_vllm(model_dir: str | Path = FINAL_MODEL_DIR) -> dict:
     """Teste le chargement natif vLLM et le chat sur le GPU du serveur cible."""
-    import sys
-
     import torch
 
     if sys.platform != "linux" or not torch.cuda.is_available():
@@ -341,15 +345,180 @@ def verify_final_vllm(model_dir: str | Path = FINAL_MODEL_DIR) -> dict:
     return report
 
 
+class VLLMClient:
+    """Client texte de l’API OpenAI-compatible avec les réglages du modèle final."""
+
+    def __init__(
+        self, base_url: str, *, model_dir: str | Path = FINAL_MODEL_DIR,
+        model_name: str | None = None, api_key: str | None = None, timeout: float = 120,
+    ) -> None:
+        url = urlsplit(base_url.rstrip("/"))
+        if url.scheme not in {"http", "https"} or not url.hostname or url.query or url.fragment:
+            raise ValueError("Indiquez l’URL HTTP du serveur, éventuellement terminée par /v1.")
+        if timeout <= 0:
+            raise ValueError("Le délai des requêtes doit être positif.")
+        self.base_url = url.geturl() if url.path.endswith("/v1") else f"{url.geturl()}/v1"
+        self.timeout = timeout
+        request = _read_json(Path(model_dir) / "request.json")
+        self.model = model_name or request["model"]
+        self.system_message = next(message for message in request["messages"] if message["role"] == "system")
+        self.max_tokens = request["max_tokens"]
+        self.temperature = request["temperature"]
+        self.stop_token_ids = request["stop_token_ids"]
+        key = os.environ.get("VLLM_API_KEY") if api_key is None else api_key
+        self._headers = {"Authorization": f"Bearer {key}"} if key else {}
+
+    def models(self, *, timeout: float | None = None) -> list[str]:
+        import requests
+
+        response = requests.get(f"{self.base_url}/models", headers=self._headers,
+                                timeout=self.timeout if timeout is None else timeout)
+        response.raise_for_status()
+        return [model["id"] for model in response.json()["data"]]
+
+    def chat(
+        self, instruction: str, *, history: Sequence[Mapping[str, str]] = (), max_tokens: int | None = None,
+    ) -> dict:
+        """Envoie un tour de chat et renvoie la réponse JSON, y compris son usage."""
+        import requests
+
+        if not instruction.strip():
+            raise ValueError("La demande doit contenir du texte.")
+        limit = self.max_tokens if max_tokens is None else max_tokens
+        if not 1 <= limit <= self.max_tokens:
+            raise ValueError(f"max_tokens doit être compris entre 1 et {self.max_tokens}.")
+        payload = {
+            "model": self.model,
+            "messages": [self.system_message, *history, {"role": "user", "content": instruction}],
+            "temperature": self.temperature,
+            "max_tokens": limit,
+            "stop_token_ids": self.stop_token_ids,
+            "stream": False,
+        }
+        response = requests.post(f"{self.base_url}/chat/completions", json=payload,
+                                 headers=self._headers, timeout=self.timeout)
+        response.raise_for_status()
+        return response.json()
+
+
+def vllm_environment() -> dict:
+    """Décrit le noyau et la disponibilité du profil CUDA BF16 du projet."""
+    from importlib.metadata import PackageNotFoundError, version
+
+    import torch
+
+    try:
+        vllm_version = version("vllm")
+    except PackageNotFoundError:
+        vllm_version = None
+    cuda = torch.cuda.is_available()
+    bf16 = cuda and torch.cuda.is_bf16_supported(including_emulation=False)
+    return {
+        "python": sys.executable, "plateforme": sys.platform, "vllm": vllm_version, "torch": torch.__version__,
+        "cuda": torch.version.cuda, "gpu": torch.cuda.get_device_name(0) if cuda else None,
+        "gpu_memory_gib": round(torch.cuda.get_device_properties(0).total_memory / 2**30, 2) if cuda else None,
+        "bf16_natif": bf16, "can_serve": sys.platform == "linux" and vllm_version is not None and bf16,
+    }
+
+
+def vllm_base_url(config: Mapping) -> str:
+    host = {"0.0.0.0": "127.0.0.1", "::": "::1"}.get(config["host"], config["host"])
+    hostname = f"[{host}]" if ":" in host else host
+    return f"http://{hostname}:{config['port']}/v1"
+
+
+def stop_vllm_server(process: subprocess.Popen) -> None:
+    """Arrête le serveur lancé par ce module et ses processus GPU."""
+    from signal import SIGKILL, SIGTERM
+
+    if process.poll() is not None:
+        return
+    try:
+        os.killpg(process.pid, SIGTERM)
+        process.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(process.pid, SIGKILL)
+        except ProcessLookupError:
+            pass
+        process.wait()
+    except ProcessLookupError:
+        process.wait()
+
+
+def start_vllm_server(
+    model_dir: str | Path = FINAL_MODEL_DIR, *, config_path: str | Path = VLLM_CONFIG_PATH,
+    log_path: str | Path = VLLM_LOG_PATH, startup_timeout: float = 300,
+) -> subprocess.Popen:
+    """Démarre vLLM et attend que le modèle soit annoncé par /v1/models."""
+    import atexit
+    import socket
+
+    import requests
+    from yaml import safe_load
+
+    if not vllm_environment()["can_serve"]:
+        raise RuntimeError("Installez le profil vLLM verrouillé sur Linux avec un GPU CUDA compatible BF16.")
+    if startup_timeout <= 0:
+        raise ValueError("Le délai de démarrage doit être positif.")
+    directory = Path(model_dir).resolve()
+    inspect_final_model(directory)
+    config_path = Path(config_path).resolve()
+    config = safe_load(config_path.read_text(encoding="utf-8"))
+    base_url = vllm_base_url(config)
+    endpoint = urlsplit(base_url)
+    try:
+        with socket.create_connection((endpoint.hostname, endpoint.port), timeout=1):
+            raise RuntimeError(f"Le port {endpoint.port} est déjà utilisé sur {endpoint.hostname}.")
+    except ConnectionRefusedError:
+        pass
+
+    client = VLLMClient(base_url, model_dir=directory, model_name=config["served-model-name"])
+    log = Path(log_path).resolve()
+    log.parent.mkdir(parents=True, exist_ok=True)
+    command = [sys.executable, "-m", "vllm.entrypoints.cli.main", "serve", str(directory), "--config", str(config_path)]
+    with log.open("wb") as stream:
+        process = subprocess.Popen(command, stdout=stream, stderr=subprocess.STDOUT, start_new_session=True)
+
+    deadline = monotonic() + startup_timeout
+    try:
+        while (remaining := deadline - monotonic()) > 0:
+            if process.poll() is not None:
+                raise RuntimeError(f"vLLM s’est arrêté avec le code {process.returncode}. Journal disponible dans {log}.")
+            try:
+                loaded = client.models(timeout=min(remaining, 2))
+            except (requests.ConnectionError, requests.Timeout):
+                pass
+            except requests.HTTPError as error:
+                if error.response.status_code != 503:
+                    raise
+            else:
+                if client.model not in loaded:
+                    raise RuntimeError(f"L’API vLLM annonce {loaded} au lieu du modèle attendu {client.model}.")
+                atexit.register(stop_vllm_server, process)
+                return process
+            sleep(min(1, max(0, deadline - monotonic())))
+        raise TimeoutError(f"Le modèle n’est pas prêt dans le délai imparti. Journal disponible dans {log}.")
+    except BaseException:
+        stop_vllm_server(process)
+        raise
+
+
 def main() -> None:
     import argparse
 
-    parser = argparse.ArgumentParser(description="Exporter et vérifier le modèle LoRA final")
-    parser.add_argument("action", choices=("export-final", "inspect-final", "check-vllm"))
+    parser = argparse.ArgumentParser(description="Préparer et interroger le modèle LoRA final")
+    parser.add_argument("action", choices=("export-final", "inspect-final", "check-vllm", "chat"))
     parser.add_argument("--model-dir", type=Path, default=FINAL_MODEL_DIR)
+    parser.add_argument("--base-url", default="http://127.0.0.1:8000/v1")
+    parser.add_argument("--prompt", default=_SMOKE_PROMPT)
     args = parser.parse_args()
     actions = {"export-final": export_final_model, "inspect-final": inspect_final_model, "check-vllm": verify_final_vllm}
-    print(json.dumps(actions[args.action](args.model_dir), ensure_ascii=False, indent=2))
+    if args.action == "chat":
+        result = VLLMClient(args.base_url, model_dir=args.model_dir).chat(args.prompt)
+    else:
+        result = actions[args.action](args.model_dir)
+    print(json.dumps(result, ensure_ascii=False, indent=2))
 
 
 if __name__ == "__main__":
