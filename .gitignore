@@ -22,6 +22,7 @@ __pycache__/
 !/data/raw/.gitkeep
 /data/processed/*
 !/data/processed/.gitkeep
+/models/final/
 /results/predictions/.*.json.lock
 *.safetensors
 *.gguf
