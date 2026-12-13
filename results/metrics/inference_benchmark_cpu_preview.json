@@ -1,0 +1,124 @@
+{
+  "scope": "cpu_preview",
+  "measurement_device": "cpu",
+  "model": {
+    "base_model": "Qwen/Qwen2.5-1.5B-Instruct",
+    "base_revision": "989aa7980e4cf806f80c7fef2b1adb7bc71aa306",
+    "variant": "lora",
+    "checkpoint": "checkpoint-10752",
+    "validation_loss": 0.5932182669639587,
+    "adapter_weights_sha256": "c409494805cc02bd1e2e2b0441700f609739c72c5f8e13f87b9a69a3a6aa0078",
+    "adapter_config_sha256": "636e37f22448f6ab280a61aff87f6a1a5d68c784a6a4bf7fe8a087e8022ce0ea"
+  },
+  "dtype": "bfloat16",
+  "environment": {
+    "python": "C:\\Users\\safiy\\Desktop\\les brief\\E-Commerce Support AI\\.venv\\Scripts\\python.exe",
+    "plateforme": "win32",
+    "vllm": null,
+    "torch": "2.15.0+cpu",
+    "cuda": null,
+    "gpu": null,
+    "gpu_memory_gib": null,
+    "bf16_natif": false,
+    "can_serve": false
+  },
+  "transformers_version": "4.57.6",
+  "protocol": {
+    "temperature": 0.0,
+    "max_new_tokens": 16,
+    "stop_token_ids": [
+      151645,
+      151643
+    ],
+    "warmup_new_tokens": 4,
+    "requests_per_level": 2,
+    "concurrencies": [
+      1,
+      2
+    ],
+    "transformers_timing": "local_fixed_batches_until_last_token",
+    "vllm_timing": null,
+    "vllm_profile": null,
+    "gpu_probe": null
+  },
+  "summary": [
+    {
+      "engine": "transformers",
+      "concurrency": 1,
+      "requests": 2,
+      "seconds": 22.1271168999956,
+      "generated_tokens": 32,
+      "tokens_per_second": 1.4461893135298782,
+      "requests_per_second": 0.09038683209561739,
+      "gpu_idle_bytes": null,
+      "gpu_ready_bytes": null,
+      "gpu_peak_bytes": null,
+      "mean_latency_seconds": 11.06283579999581,
+      "p95_latency_seconds": 11.297855049959617,
+      "mean_ttft_seconds": 6.597700749989599,
+      "p95_ttft_seconds": 6.7008641049847935
+    },
+    {
+      "engine": "transformers",
+      "concurrency": 2,
+      "requests": 2,
+      "seconds": 17.572226299962495,
+      "generated_tokens": 32,
+      "tokens_per_second": 1.8210555369451564,
+      "requests_per_second": 0.11381597105907228,
+      "gpu_idle_bytes": null,
+      "gpu_ready_bytes": null,
+      "gpu_peak_bytes": null,
+      "mean_latency_seconds": 17.571719600004144,
+      "p95_latency_seconds": 17.571719600004144,
+      "mean_ttft_seconds": 12.814179899985902,
+      "p95_ttft_seconds": 12.814179899985902
+    }
+  ],
+  "requests": [
+    {
+      "engine": "transformers",
+      "concurrency": 1,
+      "index": 0,
+      "instruction": "Order reference DEMO-01-0000. How can I see my delivery status if I only have the order confirmation?",
+      "prompt_tokens": 113,
+      "prompt_sha256": "41fa8def1e6f4d677a74c32f370c3cba30b0d7016ed1ae2cb320597d61d4cf7e",
+      "generated_tokens": 16,
+      "ttft_seconds": 6.71232669998426,
+      "latency_seconds": 10.801703300036024
+    },
+    {
+      "engine": "transformers",
+      "concurrency": 1,
+      "index": 1,
+      "instruction": "Order reference DEMO-01-0001. I received a damaged item. What should I prepare before contacting the store?",
+      "prompt_tokens": 113,
+      "prompt_sha256": "fb50a0407d2754d7c4fe770b9b19fcef083c3358cca1bb60abb81e5674d6de90",
+      "generated_tokens": 16,
+      "ttft_seconds": 6.483074799994938,
+      "latency_seconds": 11.323968299955595
+    },
+    {
+      "engine": "transformers",
+      "concurrency": 2,
+      "index": 0,
+      "instruction": "Order reference DEMO-02-0000. How can I see my delivery status if I only have the order confirmation?",
+      "prompt_tokens": 113,
+      "prompt_sha256": "caa1b17742aad78dc51c347249f67ea0ef54aba1f6008913aa7e5cbed6dfc489",
+      "generated_tokens": 16,
+      "ttft_seconds": 12.814179899985902,
+      "latency_seconds": 17.571719600004144
+    },
+    {
+      "engine": "transformers",
+      "concurrency": 2,
+      "index": 1,
+      "instruction": "Order reference DEMO-02-0001. I received a damaged item. What should I prepare before contacting the store?",
+      "prompt_tokens": 113,
+      "prompt_sha256": "fe4d95817d5ebfc73284e49d2a333493bd805f49fd7ea10c38843777751bd90d",
+      "generated_tokens": 16,
+      "ttft_seconds": 12.814179899985902,
+      "latency_seconds": 17.571719600004144
+    }
+  ]
+}

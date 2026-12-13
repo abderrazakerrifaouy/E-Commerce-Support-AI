@@ -52,6 +52,14 @@ class GeneratedBatch:
     seconds: float
 
 
+@dataclass(frozen=True)
+class TimedGeneration:
+    prompt_token_ids: tuple[int, ...]
+    generated_tokens: int
+    ttft_seconds: float
+    latency_seconds: float
+
+
 def load_base_model(
     *, quantization_config: "BitsAndBytesConfig | None" = None, device: str | None = None,
 ) -> tuple["PreTrainedModel", "PreTrainedTokenizerBase"]:
@@ -382,12 +390,21 @@ class VLLMClient:
         """Envoie un tour de chat et renvoie la réponse JSON, y compris son usage."""
         import requests
 
+        payload = self._chat_payload(instruction, history=history, max_tokens=max_tokens)
+        response = requests.post(f"{self.base_url}/chat/completions", json=payload,
+                                 headers=self._headers, timeout=self.timeout)
+        response.raise_for_status()
+        return response.json()
+
+    def _chat_payload(
+        self, instruction: str, *, history: Sequence[Mapping[str, str]] = (), max_tokens: int | None = None,
+    ) -> dict:
         if not instruction.strip():
             raise ValueError("La demande doit contenir du texte.")
         limit = self.max_tokens if max_tokens is None else max_tokens
         if not 1 <= limit <= self.max_tokens:
             raise ValueError(f"max_tokens doit être compris entre 1 et {self.max_tokens}.")
-        payload = {
+        return {
             "model": self.model,
             "messages": [self.system_message, *history, {"role": "user", "content": instruction}],
             "temperature": self.temperature,
@@ -395,10 +412,91 @@ class VLLMClient:
             "stop_token_ids": self.stop_token_ids,
             "stream": False,
         }
-        response = requests.post(f"{self.base_url}/chat/completions", json=payload,
-                                 headers=self._headers, timeout=self.timeout)
-        response.raise_for_status()
-        return response.json()
+
+    def measure_chat(self, instruction: str, *, max_tokens: int, started: float | None = None) -> TimedGeneration:
+        """Mesure le premier token SSE et lit le total généré dans l’usage de vLLM."""
+        import requests
+
+        started = perf_counter() if started is None else started
+        payload = self._chat_payload(instruction, max_tokens=max_tokens)
+        payload.update(stream=True, stream_options={"include_usage": True}, return_token_ids=True)
+        first = usage = prompt_ids = finished = None
+        with requests.post(f"{self.base_url}/chat/completions", json=payload, headers=self._headers,
+                           timeout=self.timeout, stream=True) as response:
+            response.raise_for_status()
+            for line in response.iter_lines(chunk_size=None):
+                if not line.startswith(b"data:"):
+                    continue
+                timestamp = perf_counter()
+                data = line[5:].strip()
+                if data == b"[DONE]":
+                    finished = timestamp
+                    break
+                event = json.loads(data)
+                if "error" in event:
+                    raise RuntimeError(f"Le flux vLLM a signalé une erreur ({event['error']}).")
+                if event.get("prompt_token_ids") is not None:
+                    prompt_ids = tuple(event["prompt_token_ids"])
+                if first is None and any(choice.get("token_ids") for choice in event.get("choices", [])):
+                    first = timestamp
+                if event.get("usage") is not None:
+                    usage = event["usage"]
+        if first is None or usage is None or not prompt_ids or finished is None:
+            raise RuntimeError("Flux vLLM incomplet. Le TTFT exige les IDs de tokens et le décompte final.")
+        generated = usage["completion_tokens"]
+        if not 1 <= generated <= max_tokens or usage["prompt_tokens"] != len(prompt_ids):
+            raise RuntimeError("Le décompte de tokens renvoyé par vLLM est incohérent.")
+        return TimedGeneration(prompt_ids, generated, first - started, finished - started)
+
+
+def measure_transformers_batch(
+    instructions: Sequence[str], model: "PreTrainedModel", tokenizer: "PreTrainedTokenizerBase",
+    *, system_message: Mapping[str, str], stop_tokens: Sequence[int], max_tokens: int,
+    started: float | None = None,
+) -> list[TimedGeneration]:
+    """Mesure un lot fixe via les callbacks de tokens, sans attendre le décodage de mots."""
+    import torch
+    from transformers import GenerationConfig
+
+    if not instructions:
+        return []
+    started = perf_counter() if started is None else started
+    conversations = [[system_message, {"role": "user", "content": text}] for text in instructions]
+    inputs = tokenizer.apply_chat_template(
+        conversations, add_generation_prompt=True, tokenize=True, padding=True, return_dict=True,
+        return_tensors="pt", tokenizer_kwargs={"padding_side": "left"},
+    )
+    prompt_ids = [tuple(row[mask.bool()].tolist()) for row, mask in zip(
+        inputs["input_ids"], inputs["attention_mask"], strict=True,
+    )]
+    width = inputs["input_ids"].shape[1]
+    times = []
+
+    class Clock:
+        def put(self, tokens):
+            # generate envoie d’abord tout le prompt, puis un vecteur par pas.
+            if tokens.ndim == 1:
+                times.append(perf_counter())
+
+        def end(self):
+            pass
+
+    options = GenerationConfig(
+        max_new_tokens=max_tokens, do_sample=False, use_cache=True, bos_token_id=model.generation_config.bos_token_id,
+        eos_token_id=list(stop_tokens), pad_token_id=tokenizer.pad_token_id,
+    )
+    with torch.inference_mode():
+        sequences = model.generate(**inputs.to(model.device), generation_config=options, streamer=Clock())
+    if not times:
+        raise RuntimeError("Transformers n’a transmis aucun token au chronomètre.")
+
+    results = []
+    for prompt, generated in zip(prompt_ids, sequences[:, width:].tolist(), strict=True):
+        length = next((i for i, token in enumerate(generated, start=1) if token in stop_tokens), len(generated))
+        if not 1 <= length <= min(max_tokens, len(times)):
+            raise RuntimeError("Le nombre de tokens Transformers ne correspond pas aux événements du flux.")
+        results.append(TimedGeneration(prompt, length, times[0] - started, times[length - 1] - started))
+    return results
 
 
 def vllm_environment() -> dict:
@@ -427,6 +525,17 @@ def vllm_base_url(config: Mapping) -> str:
     return f"http://{hostname}:{config['port']}/v1"
 
 
+def _assert_vllm_port_available(base_url: str) -> None:
+    import socket
+
+    endpoint = urlsplit(base_url)
+    try:
+        with socket.create_connection((endpoint.hostname, endpoint.port), timeout=1):
+            raise RuntimeError(f"Le port {endpoint.port} est déjà utilisé sur {endpoint.hostname}.")
+    except ConnectionRefusedError:
+        pass
+
+
 def stop_vllm_server(process: subprocess.Popen) -> None:
     """Arrête le serveur lancé par ce module et ses processus GPU."""
     from signal import SIGKILL, SIGTERM
@@ -452,7 +561,6 @@ def start_vllm_server(
 ) -> subprocess.Popen:
     """Démarre vLLM et attend que le modèle soit annoncé par /v1/models."""
     import atexit
-    import socket
 
     import requests
     from yaml import safe_load
@@ -466,12 +574,7 @@ def start_vllm_server(
     config_path = Path(config_path).resolve()
     config = safe_load(config_path.read_text(encoding="utf-8"))
     base_url = vllm_base_url(config)
-    endpoint = urlsplit(base_url)
-    try:
-        with socket.create_connection((endpoint.hostname, endpoint.port), timeout=1):
-            raise RuntimeError(f"Le port {endpoint.port} est déjà utilisé sur {endpoint.hostname}.")
-    except ConnectionRefusedError:
-        pass
+    _assert_vllm_port_available(base_url)
 
     client = VLLMClient(base_url, model_dir=directory, model_name=config["served-model-name"])
     log = Path(log_path).resolve()
