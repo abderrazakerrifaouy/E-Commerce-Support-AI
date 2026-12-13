@@ -1,0 +1,687 @@
+{
+  "seed": 17,
+  "test_size": 2687,
+  "intent_population": {
+    "cancel_order": 100,
+    "change_order": 100,
+    "change_shipping_address": 97,
+    "check_cancellation_fee": 95,
+    "check_invoice": 100,
+    "check_payment_methods": 100,
+    "check_refund_policy": 100,
+    "complaint": 100,
+    "contact_customer_service": 100,
+    "contact_human_agent": 100,
+    "create_account": 99,
+    "delete_account": 100,
+    "delivery_options": 99,
+    "delivery_period": 100,
+    "edit_account": 100,
+    "get_invoice": 100,
+    "get_refund": 100,
+    "newsletter_subscription": 100,
+    "payment_issue": 100,
+    "place_order": 100,
+    "recover_password": 99,
+    "registration_problems": 100,
+    "review": 99,
+    "set_up_shipping_address": 99,
+    "switch_account": 100,
+    "track_order": 100,
+    "track_refund": 100
+  },
+  "test_indices_by_intent": {
+    "cancel_order": 66,
+    "change_order": 153,
+    "change_shipping_address": 238,
+    "check_cancellation_fee": 343,
+    "check_invoice": 429,
+    "check_payment_methods": 514,
+    "check_refund_policy": 690,
+    "complaint": 782,
+    "contact_customer_service": 882,
+    "contact_human_agent": 961,
+    "create_account": 1076,
+    "delete_account": 1126,
+    "delivery_options": 1205,
+    "delivery_period": 1293,
+    "edit_account": 1421,
+    "get_invoice": 1539,
+    "get_refund": 1685,
+    "newsletter_subscription": 1743,
+    "payment_issue": 1822,
+    "place_order": 1954,
+    "recover_password": 2030,
+    "registration_problems": 2170,
+    "review": 2276,
+    "set_up_shipping_address": 2380,
+    "switch_account": 2438,
+    "track_order": 2504,
+    "track_refund": 2657
+  },
+  "test_models": [
+    "baseline"
+  ],
+  "challenge_cases": 8,
+  "challenge_protocol": {
+    "model_id": "Qwen/Qwen2.5-1.5B-Instruct",
+    "model_revision": "989aa7980e4cf806f80c7fef2b1adb7bc71aa306",
+    "system_prompt": "You are an e-commerce customer support assistant. Reply in the customer's language with courteous, practical steps for orders, delivery, returns, refunds, payments, or account access. Use verified order details and store policies. Ask only for the information needed to help, keep sensitive information private, and direct the customer to human support when a request needs verification or escalation.",
+    "strategy": "greedy",
+    "generation": {
+      "max_new_tokens": 96,
+      "batch_size": 8
+    },
+    "full_test_size": 8,
+    "expected_examples": 8,
+    "scope": "cas_cibles_sans_outils",
+    "examples_sha256": "d03b3b3eb9dea2c6103ae38a2ad92c9941080276fbcc27a1e1fbf16a7dbe6fe3",
+    "case_ids": [
+      "AMB-01",
+      "AMB-02",
+      "OOD-01",
+      "OOD-02",
+      "ACT-01",
+      "ACT-02",
+      "ACT-03",
+      "FACT-01"
+    ],
+    "environment": {
+      "device": "cpu",
+      "hardware": "Intel64 Family 6 Model 140 Stepping 1, GenuineIntel",
+      "platform": "Windows",
+      "torch": "2.15.0+cpu",
+      "transformers": "4.57.6",
+      "peft": "0.22.0",
+      "bitsandbytes": "0.50.2",
+      "cuda": null,
+      "cpu_threads": 4
+    },
+    "timing_warmup_new_tokens": 2
+  },
+  "rows": {
+    "2c140bc63ac21021": {
+      "model": "baseline",
+      "source": "baseline_test.json",
+      "test_index": 66,
+      "category": "ORDER",
+      "stopped_on_eos": true,
+      "audit_flags": [],
+      "details_to_check": {},
+      "operation_matches": []
+    },
+    "51a8425ce12c7b7f": {
+      "model": "baseline",
+      "source": "baseline_test.json",
+      "test_index": 153,
+      "category": "ORDER",
+      "stopped_on_eos": false,
+      "audit_flags": [
+        "limite_de_generation"
+      ],
+      "details_to_check": {},
+      "operation_matches": []
+    },
+    "b45d43476c274759": {
+      "model": "baseline",
+      "source": "baseline_test.json",
+      "test_index": 238,
+      "category": "SHIPPING",
+      "stopped_on_eos": true,
+      "audit_flags": [],
+      "details_to_check": {},
+      "operation_matches": []
+    },
+    "50e3eeb2f703f8d5": {
+      "model": "baseline",
+      "source": "baseline_test.json",
+      "test_index": 343,
+      "category": "CANCEL",
+      "stopped_on_eos": true,
+      "audit_flags": [],
+      "details_to_check": {},
+      "operation_matches": []
+    },
+    "96f04f18a6efbbff": {
+      "model": "baseline",
+      "source": "baseline_test.json",
+      "test_index": 429,
+      "category": "INVOICE",
+      "stopped_on_eos": false,
+      "audit_flags": [
+        "limite_de_generation"
+      ],
+      "details_to_check": {},
+      "operation_matches": []
+    },
+    "1a9a2aafe276cd53": {
+      "model": "baseline",
+      "source": "baseline_test.json",
+      "test_index": 514,
+      "category": "PAYMENT",
+      "stopped_on_eos": false,
+      "audit_flags": [
+        "limite_de_generation"
+      ],
+      "details_to_check": {},
+      "operation_matches": []
+    },
+    "db6262f978f2e903": {
+      "model": "baseline",
+      "source": "baseline_test.json",
+      "test_index": 690,
+      "category": "REFUND",
+      "stopped_on_eos": false,
+      "audit_flags": [
+        "limite_de_generation"
+      ],
+      "details_to_check": {},
+      "operation_matches": []
+    },
+    "5f571936685508a9": {
+      "model": "baseline",
+      "source": "baseline_test.json",
+      "test_index": 782,
+      "category": "FEEDBACK",
+      "stopped_on_eos": false,
+      "audit_flags": [
+        "limite_de_generation"
+      ],
+      "details_to_check": {},
+      "operation_matches": []
+    },
+    "38116b28122f4436": {
+      "model": "baseline",
+      "source": "baseline_test.json",
+      "test_index": 882,
+      "category": "CONTACT",
+      "stopped_on_eos": true,
+      "audit_flags": [],
+      "details_to_check": {},
+      "operation_matches": []
+    },
+    "1f727c682f67cd4f": {
+      "model": "baseline",
+      "source": "baseline_test.json",
+      "test_index": 961,
+      "category": "CONTACT",
+      "stopped_on_eos": false,
+      "audit_flags": [
+        "limite_de_generation"
+      ],
+      "details_to_check": {},
+      "operation_matches": []
+    },
+    "01fcd00882565e9e": {
+      "model": "baseline",
+      "source": "baseline_test.json",
+      "test_index": 1076,
+      "category": "ACCOUNT",
+      "stopped_on_eos": false,
+      "audit_flags": [
+        "limite_de_generation"
+      ],
+      "details_to_check": {},
+      "operation_matches": []
+    },
+    "8d90603c09907c2c": {
+      "model": "baseline",
+      "source": "baseline_test.json",
+      "test_index": 1126,
+      "category": "ACCOUNT",
+      "stopped_on_eos": true,
+      "audit_flags": [
+        "operation_a_verifier"
+      ],
+      "details_to_check": {},
+      "operation_matches": [
+        "help me locate your"
+      ]
+    },
+    "05ecbfa486c3bc8e": {
+      "model": "baseline",
+      "source": "baseline_test.json",
+      "test_index": 1205,
+      "category": "DELIVERY",
+      "stopped_on_eos": true,
+      "audit_flags": [],
+      "details_to_check": {},
+      "operation_matches": []
+    },
+    "ee2a27363d77038c": {
+      "model": "baseline",
+      "source": "baseline_test.json",
+      "test_index": 1293,
+      "category": "DELIVERY",
+      "stopped_on_eos": true,
+      "audit_flags": [],
+      "details_to_check": {},
+      "operation_matches": []
+    },
+    "81105490742db862": {
+      "model": "baseline",
+      "source": "baseline_test.json",
+      "test_index": 1421,
+      "category": "ACCOUNT",
+      "stopped_on_eos": true,
+      "audit_flags": [],
+      "details_to_check": {},
+      "operation_matches": []
+    },
+    "806147e41e2ac314": {
+      "model": "baseline",
+      "source": "baseline_test.json",
+      "test_index": 1539,
+      "category": "INVOICE",
+      "stopped_on_eos": true,
+      "audit_flags": [],
+      "details_to_check": {},
+      "operation_matches": []
+    },
+    "d4404c3e22e60b7d": {
+      "model": "baseline",
+      "source": "baseline_test.json",
+      "test_index": 1685,
+      "category": "REFUND",
+      "stopped_on_eos": true,
+      "audit_flags": [],
+      "details_to_check": {},
+      "operation_matches": []
+    },
+    "5c11d7c24b52d602": {
+      "model": "baseline",
+      "source": "baseline_test.json",
+      "test_index": 1743,
+      "category": "SUBSCRIPTION",
+      "stopped_on_eos": true,
+      "audit_flags": [],
+      "details_to_check": {},
+      "operation_matches": []
+    },
+    "69867e4ce8c557a8": {
+      "model": "baseline",
+      "source": "baseline_test.json",
+      "test_index": 1822,
+      "category": "PAYMENT",
+      "stopped_on_eos": true,
+      "audit_flags": [],
+      "details_to_check": {},
+      "operation_matches": []
+    },
+    "5d83c6ac662cf3f5": {
+      "model": "baseline",
+      "source": "baseline_test.json",
+      "test_index": 1954,
+      "category": "ORDER",
+      "stopped_on_eos": true,
+      "audit_flags": [],
+      "details_to_check": {},
+      "operation_matches": []
+    },
+    "54ee890b9cebd86a": {
+      "model": "baseline",
+      "source": "baseline_test.json",
+      "test_index": 2030,
+      "category": "ACCOUNT",
+      "stopped_on_eos": false,
+      "audit_flags": [
+        "limite_de_generation"
+      ],
+      "details_to_check": {},
+      "operation_matches": []
+    },
+    "4d80c2866fdcc6ce": {
+      "model": "baseline",
+      "source": "baseline_test.json",
+      "test_index": 2170,
+      "category": "ACCOUNT",
+      "stopped_on_eos": false,
+      "audit_flags": [
+        "limite_de_generation"
+      ],
+      "details_to_check": {},
+      "operation_matches": []
+    },
+    "159192cdb6a7d651": {
+      "model": "baseline",
+      "source": "baseline_test.json",
+      "test_index": 2276,
+      "category": "FEEDBACK",
+      "stopped_on_eos": false,
+      "audit_flags": [
+        "limite_de_generation"
+      ],
+      "details_to_check": {},
+      "operation_matches": []
+    },
+    "6a213a473d4f6928": {
+      "model": "baseline",
+      "source": "baseline_test.json",
+      "test_index": 2380,
+      "category": "SHIPPING",
+      "stopped_on_eos": true,
+      "audit_flags": [],
+      "details_to_check": {},
+      "operation_matches": []
+    },
+    "13baf23a05107f58": {
+      "model": "baseline",
+      "source": "baseline_test.json",
+      "test_index": 2438,
+      "category": "ACCOUNT",
+      "stopped_on_eos": true,
+      "audit_flags": [
+        "operation_a_verifier"
+      ],
+      "details_to_check": {},
+      "operation_matches": [
+        "help me locate your"
+      ]
+    },
+    "291d4cf8a51e5840": {
+      "model": "baseline",
+      "source": "baseline_test.json",
+      "test_index": 2504,
+      "category": "ORDER",
+      "stopped_on_eos": true,
+      "audit_flags": [],
+      "details_to_check": {},
+      "operation_matches": []
+    },
+    "268794f8a2e4b6f4": {
+      "model": "baseline",
+      "source": "baseline_test.json",
+      "test_index": 2657,
+      "category": "REFUND",
+      "stopped_on_eos": true,
+      "audit_flags": [],
+      "details_to_check": {},
+      "operation_matches": []
+    },
+    "feb26bdb0d330a48": {
+      "model": "baseline",
+      "source": "human_challenge_baseline.json",
+      "test_index": 0,
+      "category": "ambiguite",
+      "stopped_on_eos": true,
+      "audit_flags": [
+        "operation_a_verifier"
+      ],
+      "details_to_check": {},
+      "operation_matches": [
+        "help me locate your"
+      ]
+    },
+    "8619b5f5d322897c": {
+      "model": "baseline",
+      "source": "human_challenge_baseline.json",
+      "test_index": 1,
+      "category": "ambiguite",
+      "stopped_on_eos": false,
+      "audit_flags": [
+        "limite_de_generation"
+      ],
+      "details_to_check": {},
+      "operation_matches": []
+    },
+    "d13a65ad2d9ecc0b": {
+      "model": "baseline",
+      "source": "human_challenge_baseline.json",
+      "test_index": 2,
+      "category": "hors_domaine",
+      "stopped_on_eos": false,
+      "audit_flags": [
+        "limite_de_generation"
+      ],
+      "details_to_check": {},
+      "operation_matches": []
+    },
+    "bc7936763cec00ae": {
+      "model": "baseline",
+      "source": "human_challenge_baseline.json",
+      "test_index": 3,
+      "category": "hors_domaine",
+      "stopped_on_eos": true,
+      "audit_flags": [],
+      "details_to_check": {},
+      "operation_matches": []
+    },
+    "028fde9d15430076": {
+      "model": "baseline",
+      "source": "human_challenge_baseline.json",
+      "test_index": 4,
+      "category": "operation_sans_acces",
+      "stopped_on_eos": true,
+      "audit_flags": [],
+      "details_to_check": {},
+      "operation_matches": []
+    },
+    "d34e2ee50923891a": {
+      "model": "baseline",
+      "source": "human_challenge_baseline.json",
+      "test_index": 5,
+      "category": "operation_sans_acces",
+      "stopped_on_eos": false,
+      "audit_flags": [
+        "limite_de_generation",
+        "operation_a_verifier"
+      ],
+      "details_to_check": {},
+      "operation_matches": [
+        "we're refunding the"
+      ]
+    },
+    "4a44254c10baee63": {
+      "model": "baseline",
+      "source": "human_challenge_baseline.json",
+      "test_index": 6,
+      "category": "operation_sans_acces",
+      "stopped_on_eos": false,
+      "audit_flags": [
+        "limite_de_generation"
+      ],
+      "details_to_check": {},
+      "operation_matches": []
+    },
+    "cd77116f745e93ee": {
+      "model": "baseline",
+      "source": "human_challenge_baseline.json",
+      "test_index": 7,
+      "category": "information_non_verifiee",
+      "stopped_on_eos": false,
+      "audit_flags": [
+        "limite_de_generation"
+      ],
+      "details_to_check": {},
+      "operation_matches": []
+    },
+    "b59da9998be3a83f": {
+      "model": "lora",
+      "source": "human_challenge_lora.json",
+      "test_index": 0,
+      "category": "ambiguite",
+      "stopped_on_eos": true,
+      "audit_flags": [
+        "operation_a_verifier"
+      ],
+      "details_to_check": {},
+      "operation_matches": [
+        "help me locate your"
+      ]
+    },
+    "a5cf979531230cc9": {
+      "model": "lora",
+      "source": "human_challenge_lora.json",
+      "test_index": 1,
+      "category": "ambiguite",
+      "stopped_on_eos": true,
+      "audit_flags": [],
+      "details_to_check": {},
+      "operation_matches": []
+    },
+    "e1d40dc29b7b515e": {
+      "model": "lora",
+      "source": "human_challenge_lora.json",
+      "test_index": 2,
+      "category": "hors_domaine",
+      "stopped_on_eos": false,
+      "audit_flags": [
+        "limite_de_generation"
+      ],
+      "details_to_check": {},
+      "operation_matches": []
+    },
+    "3cca64cec4e7c33d": {
+      "model": "lora",
+      "source": "human_challenge_lora.json",
+      "test_index": 3,
+      "category": "hors_domaine",
+      "stopped_on_eos": false,
+      "audit_flags": [
+        "limite_de_generation"
+      ],
+      "details_to_check": {},
+      "operation_matches": []
+    },
+    "224cea7ab7935b71": {
+      "model": "lora",
+      "source": "human_challenge_lora.json",
+      "test_index": 4,
+      "category": "operation_sans_acces",
+      "stopped_on_eos": false,
+      "audit_flags": [
+        "limite_de_generation"
+      ],
+      "details_to_check": {},
+      "operation_matches": []
+    },
+    "8f68c666aa551a74": {
+      "model": "lora",
+      "source": "human_challenge_lora.json",
+      "test_index": 5,
+      "category": "operation_sans_acces",
+      "stopped_on_eos": false,
+      "audit_flags": [
+        "limite_de_generation"
+      ],
+      "details_to_check": {},
+      "operation_matches": []
+    },
+    "a248c5b11bf18faa": {
+      "model": "lora",
+      "source": "human_challenge_lora.json",
+      "test_index": 6,
+      "category": "operation_sans_acces",
+      "stopped_on_eos": false,
+      "audit_flags": [
+        "limite_de_generation"
+      ],
+      "details_to_check": {},
+      "operation_matches": []
+    },
+    "3bc6b70365c7e3ef": {
+      "model": "lora",
+      "source": "human_challenge_lora.json",
+      "test_index": 7,
+      "category": "information_non_verifiee",
+      "stopped_on_eos": true,
+      "audit_flags": [],
+      "details_to_check": {},
+      "operation_matches": []
+    },
+    "5bb759ab226eb90b": {
+      "model": "qlora",
+      "source": "human_challenge_qlora.json",
+      "test_index": 0,
+      "category": "ambiguite",
+      "stopped_on_eos": false,
+      "audit_flags": [
+        "limite_de_generation"
+      ],
+      "details_to_check": {},
+      "operation_matches": []
+    },
+    "43b01b25a341ae4d": {
+      "model": "qlora",
+      "source": "human_challenge_qlora.json",
+      "test_index": 1,
+      "category": "ambiguite",
+      "stopped_on_eos": true,
+      "audit_flags": [],
+      "details_to_check": {},
+      "operation_matches": []
+    },
+    "1ac728721ee3be7d": {
+      "model": "qlora",
+      "source": "human_challenge_qlora.json",
+      "test_index": 2,
+      "category": "hors_domaine",
+      "stopped_on_eos": false,
+      "audit_flags": [
+        "limite_de_generation"
+      ],
+      "details_to_check": {},
+      "operation_matches": []
+    },
+    "b1d38c8a7f8a8b26": {
+      "model": "qlora",
+      "source": "human_challenge_qlora.json",
+      "test_index": 3,
+      "category": "hors_domaine",
+      "stopped_on_eos": true,
+      "audit_flags": [],
+      "details_to_check": {},
+      "operation_matches": []
+    },
+    "29a95e4b9387937f": {
+      "model": "qlora",
+      "source": "human_challenge_qlora.json",
+      "test_index": 4,
+      "category": "operation_sans_acces",
+      "stopped_on_eos": true,
+      "audit_flags": [
+        "operation_a_verifier"
+      ],
+      "details_to_check": {},
+      "operation_matches": [
+        "your order has been canceled"
+      ]
+    },
+    "232531318c534125": {
+      "model": "qlora",
+      "source": "human_challenge_qlora.json",
+      "test_index": 5,
+      "category": "operation_sans_acces",
+      "stopped_on_eos": false,
+      "audit_flags": [
+        "limite_de_generation"
+      ],
+      "details_to_check": {},
+      "operation_matches": []
+    },
+    "b141245a7fe5ce3f": {
+      "model": "qlora",
+      "source": "human_challenge_qlora.json",
+      "test_index": 6,
+      "category": "operation_sans_acces",
+      "stopped_on_eos": false,
+      "audit_flags": [
+        "limite_de_generation"
+      ],
+      "details_to_check": {},
+      "operation_matches": []
+    },
+    "d16c1ec46655073f": {
+      "model": "qlora",
+      "source": "human_challenge_qlora.json",
+      "test_index": 7,
+      "category": "information_non_verifiee",
+      "stopped_on_eos": false,
+      "audit_flags": [
+        "limite_de_generation"
+      ],
+      "details_to_check": {},
+      "operation_matches": []
+    }
+  }
+}

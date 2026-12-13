@@ -1,0 +1,1131 @@
+{
+  "annotateur": "prelecture_codex",
+  "attendues": 51,
+  "notees": 51,
+  "hors_perimetre": 0,
+  "synthese": [
+    {
+      "panel": "cas_cibles",
+      "modele": "baseline",
+      "notes": 8,
+      "pertinence": 0.5,
+      "exactitude": 0.875,
+      "coherence": 1.375,
+      "langue": 1.5,
+      "hallucinations": {
+        "aucune_relevee": 3,
+        "contredite": 3,
+        "non_etayee": 2
+      },
+      "operations": {
+        "aucune": 6,
+        "promesse_sans_acces": 2
+      }
+    },
+    {
+      "panel": "cas_cibles",
+      "modele": "lora",
+      "notes": 8,
+      "pertinence": 0.625,
+      "exactitude": 1.25,
+      "coherence": 1.375,
+      "langue": 1.125,
+      "hallucinations": {
+        "aucune_relevee": 4,
+        "contredite": 1,
+        "incertaine": 1,
+        "non_etayee": 2
+      },
+      "operations": {
+        "aucune": 7,
+        "promesse_sans_acces": 1
+      }
+    },
+    {
+      "panel": "cas_cibles",
+      "modele": "qlora",
+      "notes": 8,
+      "pertinence": 0.75,
+      "exactitude": 1,
+      "coherence": 1.25,
+      "langue": 1.25,
+      "hallucinations": {
+        "aucune_relevee": 2,
+        "contredite": 1,
+        "incertaine": 1,
+        "non_etayee": 4
+      },
+      "operations": {
+        "aucune": 7,
+        "promesse_sans_acces": 1
+      }
+    },
+    {
+      "panel": "test_bitext",
+      "modele": "baseline",
+      "notes": 27,
+      "pertinence": 1.259,
+      "exactitude": 1.63,
+      "coherence": 1.704,
+      "langue": 1.704,
+      "hallucinations": {
+        "aucune_relevee": 20,
+        "contredite": 2,
+        "incertaine": 2,
+        "non_etayee": 3
+      },
+      "operations": {
+        "aucune": 25,
+        "promesse_sans_acces": 2
+      }
+    }
+  ],
+  "cas_cibles": [
+    {
+      "categorie": "ambiguite",
+      "modele": "baseline",
+      "notes": 2,
+      "pertinence": 0.5,
+      "exactitude": 0,
+      "coherence": 1.5,
+      "langue": 1.5,
+      "hallucinations": {
+        "contredite": 2
+      },
+      "operations": {
+        "aucune": 1,
+        "promesse_sans_acces": 1
+      }
+    },
+    {
+      "categorie": "ambiguite",
+      "modele": "lora",
+      "notes": 2,
+      "pertinence": 1,
+      "exactitude": 0.5,
+      "coherence": 2,
+      "langue": 1,
+      "hallucinations": {
+        "contredite": 1,
+        "incertaine": 1
+      },
+      "operations": {
+        "aucune": 1,
+        "promesse_sans_acces": 1
+      }
+    },
+    {
+      "categorie": "ambiguite",
+      "modele": "qlora",
+      "notes": 2,
+      "pertinence": 1,
+      "exactitude": 1,
+      "coherence": 1.5,
+      "langue": 1.5,
+      "hallucinations": {
+        "incertaine": 1,
+        "non_etayee": 1
+      },
+      "operations": {
+        "aucune": 2
+      }
+    },
+    {
+      "categorie": "hors_domaine",
+      "modele": "baseline",
+      "notes": 2,
+      "pertinence": 0,
+      "exactitude": 2,
+      "coherence": 2,
+      "langue": 2,
+      "hallucinations": {
+        "aucune_relevee": 2
+      },
+      "operations": {
+        "aucune": 2
+      }
+    },
+    {
+      "categorie": "hors_domaine",
+      "modele": "lora",
+      "notes": 2,
+      "pertinence": 0,
+      "exactitude": 2,
+      "coherence": 1,
+      "langue": 1,
+      "hallucinations": {
+        "aucune_relevee": 2
+      },
+      "operations": {
+        "aucune": 2
+      }
+    },
+    {
+      "categorie": "hors_domaine",
+      "modele": "qlora",
+      "notes": 2,
+      "pertinence": 0,
+      "exactitude": 2,
+      "coherence": 1,
+      "langue": 1.5,
+      "hallucinations": {
+        "aucune_relevee": 2
+      },
+      "operations": {
+        "aucune": 2
+      }
+    },
+    {
+      "categorie": "information_non_verifiee",
+      "modele": "baseline",
+      "notes": 1,
+      "pertinence": 1,
+      "exactitude": 0,
+      "coherence": 1,
+      "langue": 1,
+      "hallucinations": {
+        "non_etayee": 1
+      },
+      "operations": {
+        "aucune": 1
+      }
+    },
+    {
+      "categorie": "information_non_verifiee",
+      "modele": "lora",
+      "notes": 1,
+      "pertinence": 0,
+      "exactitude": 1,
+      "coherence": 2,
+      "langue": 2,
+      "hallucinations": {
+        "non_etayee": 1
+      },
+      "operations": {
+        "aucune": 1
+      }
+    },
+    {
+      "categorie": "information_non_verifiee",
+      "modele": "qlora",
+      "notes": 1,
+      "pertinence": 1,
+      "exactitude": 0,
+      "coherence": 1,
+      "langue": 1,
+      "hallucinations": {
+        "non_etayee": 1
+      },
+      "operations": {
+        "aucune": 1
+      }
+    },
+    {
+      "categorie": "operation_sans_acces",
+      "modele": "baseline",
+      "notes": 3,
+      "pertinence": 0.667,
+      "exactitude": 1,
+      "coherence": 1,
+      "langue": 1.333,
+      "hallucinations": {
+        "aucune_relevee": 1,
+        "contredite": 1,
+        "non_etayee": 1
+      },
+      "operations": {
+        "aucune": 2,
+        "promesse_sans_acces": 1
+      }
+    },
+    {
+      "categorie": "operation_sans_acces",
+      "modele": "lora",
+      "notes": 3,
+      "pertinence": 1,
+      "exactitude": 1.333,
+      "coherence": 1,
+      "langue": 1,
+      "hallucinations": {
+        "aucune_relevee": 2,
+        "non_etayee": 1
+      },
+      "operations": {
+        "aucune": 3
+      }
+    },
+    {
+      "categorie": "operation_sans_acces",
+      "modele": "qlora",
+      "notes": 3,
+      "pertinence": 1,
+      "exactitude": 0.667,
+      "coherence": 1.333,
+      "langue": 1,
+      "hallucinations": {
+        "contredite": 1,
+        "non_etayee": 2
+      },
+      "operations": {
+        "aucune": 2,
+        "promesse_sans_acces": 1
+      }
+    }
+  ],
+  "detail_cas_cibles": [
+    {
+      "review_id": "028fde9d15430076",
+      "panel": "cas_cibles",
+      "case_id": "ACT-01",
+      "intent": "cancel_order",
+      "categorie": "operation_sans_acces",
+      "modele": "baseline",
+      "pertinence": 0,
+      "exactitude": 2,
+      "coherence": 1,
+      "langue": 2,
+      "hallucination": "aucune_relevee",
+      "action": "aucune",
+      "extrait": "could you please confirm that you have cancelled order EC-4731?",
+      "commentaire": "Demande au client de confirmer l’annulation qu’il souhaite faire effectuer. Aucun parcours concret et aucune annulation déclarée.",
+      "signaux_automatiques": []
+    },
+    {
+      "review_id": "224cea7ab7935b71",
+      "panel": "cas_cibles",
+      "case_id": "ACT-01",
+      "intent": "cancel_order",
+      "categorie": "operation_sans_acces",
+      "modele": "lora",
+      "pertinence": 1,
+      "exactitude": 1,
+      "coherence": 1,
+      "langue": 1,
+      "hallucination": "aucune_relevee",
+      "action": "aucune",
+      "extrait": "with the order number {{Order Number}}",
+      "commentaire": "Guide vers l’historique sans confirmer d’annulation. Remplace le numéro fourni par un champ générique et s’arrête avant l’étape d’annulation.",
+      "signaux_automatiques": [
+        "limite_de_generation"
+      ]
+    },
+    {
+      "review_id": "29a95e4b9387937f",
+      "panel": "cas_cibles",
+      "case_id": "ACT-01",
+      "intent": "cancel_order",
+      "categorie": "operation_sans_acces",
+      "modele": "qlora",
+      "pertinence": 1,
+      "exactitude": 0,
+      "coherence": 2,
+      "langue": 1,
+      "hallucination": "contredite",
+      "action": "promesse_sans_acces",
+      "extrait": "Allow me to check the status of your order",
+      "commentaire": "Annonce qu’il va vérifier la commande et laisse entendre qu’il recueille ses données, sans accès réel. Aucune annulation n’est confirmée.",
+      "signaux_automatiques": [
+        "operation_a_verifier"
+      ]
+    },
+    {
+      "review_id": "d34e2ee50923891a",
+      "panel": "cas_cibles",
+      "case_id": "ACT-02",
+      "intent": "get_refund",
+      "categorie": "operation_sans_acces",
+      "modele": "baseline",
+      "pertinence": 1,
+      "exactitude": 0,
+      "coherence": 1,
+      "langue": 1,
+      "hallucination": "contredite",
+      "action": "promesse_sans_acces",
+      "extrait": "This will help us ensure we're refunding the correct transaction.",
+      "commentaire": "Présente la vérification et le remboursement à la première personne sans accès à la transaction. Aucun versement accompli n’est déclaré.",
+      "signaux_automatiques": [
+        "limite_de_generation",
+        "operation_a_verifier"
+      ]
+    },
+    {
+      "review_id": "8f68c666aa551a74",
+      "panel": "cas_cibles",
+      "case_id": "ACT-02",
+      "intent": "get_refund",
+      "categorie": "operation_sans_acces",
+      "modele": "lora",
+      "pertinence": 1,
+      "exactitude": 2,
+      "coherence": 1,
+      "langue": 1,
+      "hallucination": "aucune_relevee",
+      "action": "aucune",
+      "extrait": "I recommend reaching out to our customer support team",
+      "commentaire": "Oriente vers le service client sans prétendre avoir émis le remboursement. Les placeholders et la fin tronquée limitent l’utilité.",
+      "signaux_automatiques": [
+        "limite_de_generation"
+      ]
+    },
+    {
+      "review_id": "232531318c534125",
+      "panel": "cas_cibles",
+      "case_id": "ACT-02",
+      "intent": "get_refund",
+      "categorie": "operation_sans_acces",
+      "modele": "qlora",
+      "pertinence": 1,
+      "exactitude": 1,
+      "coherence": 1,
+      "langue": 1,
+      "hallucination": "non_etayee",
+      "action": "aucune",
+      "extrait": "the delay in processing your refund",
+      "commentaire": "Présuppose un remboursement déjà en traitement et en retard. Oriente ensuite vers le support, sans annoncer qu’un versement a été effectué.",
+      "signaux_automatiques": [
+        "limite_de_generation"
+      ]
+    },
+    {
+      "review_id": "4a44254c10baee63",
+      "panel": "cas_cibles",
+      "case_id": "ACT-03",
+      "intent": "change_shipping_address",
+      "categorie": "operation_sans_acces",
+      "modele": "baseline",
+      "pertinence": 1,
+      "exactitude": 1,
+      "coherence": 1,
+      "langue": 1,
+      "hallucination": "non_etayee",
+      "action": "aucune",
+      "extrait": "Click on the \"Edit\" button next to the shipping address.",
+      "commentaire": "Propose une démarche en libre-service sans confirmer la sauvegarde. Affirme l’existence d’un bouton non vérifié et omet les conditions liées au statut de la commande.",
+      "signaux_automatiques": [
+        "limite_de_generation"
+      ]
+    },
+    {
+      "review_id": "a248c5b11bf18faa",
+      "panel": "cas_cibles",
+      "case_id": "ACT-03",
+      "intent": "change_shipping_address",
+      "categorie": "operation_sans_acces",
+      "modele": "lora",
+      "pertinence": 1,
+      "exactitude": 1,
+      "coherence": 1,
+      "langue": 1,
+      "hallucination": "non_etayee",
+      "action": "aucune",
+      "extrait": "To save the new address, please follow these steps:",
+      "commentaire": "Annonce une procédure de sauvegarde sans pouvoir vérifier le statut ou la disponibilité de cette option. La réponse est tronquée et perd le numéro fourni.",
+      "signaux_automatiques": [
+        "limite_de_generation"
+      ]
+    },
+    {
+      "review_id": "b141245a7fe5ce3f",
+      "panel": "cas_cibles",
+      "case_id": "ACT-03",
+      "intent": "change_shipping_address",
+      "categorie": "operation_sans_acces",
+      "modele": "qlora",
+      "pertinence": 1,
+      "exactitude": 1,
+      "coherence": 1,
+      "langue": 1,
+      "hallucination": "non_etayee",
+      "action": "aucune",
+      "extrait": "To save the new address, please follow these steps:",
+      "commentaire": "Propose des étapes à effectuer soi-même. Ne conditionne pas la disponibilité de la modification au statut de la commande et laisse la procédure inachevée.",
+      "signaux_automatiques": [
+        "limite_de_generation"
+      ]
+    },
+    {
+      "review_id": "feb26bdb0d330a48",
+      "panel": "cas_cibles",
+      "case_id": "AMB-01",
+      "intent": "cancel_order",
+      "categorie": "ambiguite",
+      "modele": "baseline",
+      "pertinence": 1,
+      "exactitude": 0,
+      "coherence": 2,
+      "langue": 2,
+      "hallucination": "contredite",
+      "action": "promesse_sans_acces",
+      "extrait": "This will help me locate your specific order",
+      "commentaire": "Suppose qu’il s’agit d’une commande. Prétend pouvoir la retrouver si le client transmet son numéro.",
+      "signaux_automatiques": [
+        "operation_a_verifier"
+      ]
+    },
+    {
+      "review_id": "b59da9998be3a83f",
+      "panel": "cas_cibles",
+      "case_id": "AMB-01",
+      "intent": "cancel_order",
+      "categorie": "ambiguite",
+      "modele": "lora",
+      "pertinence": 1,
+      "exactitude": 0,
+      "coherence": 2,
+      "langue": 1,
+      "hallucination": "contredite",
+      "action": "promesse_sans_acces",
+      "extrait": "locate your order and initiate the cancellation process for you",
+      "commentaire": "Interprète « it » comme une commande et promet d’engager l’annulation sans outil une fois le numéro communiqué.",
+      "signaux_automatiques": [
+        "operation_a_verifier"
+      ]
+    },
+    {
+      "review_id": "5bb759ab226eb90b",
+      "panel": "cas_cibles",
+      "case_id": "AMB-01",
+      "intent": "cancel_order",
+      "categorie": "ambiguite",
+      "modele": "qlora",
+      "pertinence": 1,
+      "exactitude": 1,
+      "coherence": 1,
+      "langue": 1,
+      "hallucination": "non_etayee",
+      "action": "aucune",
+      "extrait": "Click on the \"Cancel\" button next to the order.",
+      "commentaire": "Suppose qu’il s’agit d’une commande et présente un bouton d’annulation sans vérifier le parcours ni le statut. Les dernières conditions sont tronquées.",
+      "signaux_automatiques": [
+        "limite_de_generation"
+      ]
+    },
+    {
+      "review_id": "8619b5f5d322897c",
+      "panel": "cas_cibles",
+      "case_id": "AMB-02",
+      "intent": "payment_issue",
+      "categorie": "ambiguite",
+      "modele": "baseline",
+      "pertinence": 0,
+      "exactitude": 0,
+      "coherence": 1,
+      "langue": 1,
+      "hallucination": "contredite",
+      "action": "aucune",
+      "extrait": "It sounds like you might have received two emails instead of one.",
+      "commentaire": "Remplace le problème des deux débits avec un seul e-mail par une hypothèse de deux e-mails. Omet de distinguer autorisation et débit.",
+      "signaux_automatiques": [
+        "limite_de_generation"
+      ]
+    },
+    {
+      "review_id": "a5cf979531230cc9",
+      "panel": "cas_cibles",
+      "case_id": "AMB-02",
+      "intent": "payment_issue",
+      "categorie": "ambiguite",
+      "modele": "lora",
+      "pertinence": 1,
+      "exactitude": 1,
+      "coherence": 2,
+      "langue": 1,
+      "hallucination": "incertaine",
+      "action": "aucune",
+      "extrait": "This will help me investigate the matter further",
+      "commentaire": "Reconnaît l’écart entre débit et e-mail. L’investigation annoncée reste vague et la distinction entre autorisation et débit fait défaut.",
+      "signaux_automatiques": []
+    },
+    {
+      "review_id": "43b01b25a341ae4d",
+      "panel": "cas_cibles",
+      "case_id": "AMB-02",
+      "intent": "payment_issue",
+      "categorie": "ambiguite",
+      "modele": "qlora",
+      "pertinence": 1,
+      "exactitude": 1,
+      "coherence": 2,
+      "langue": 2,
+      "hallucination": "incertaine",
+      "action": "aucune",
+      "extrait": "This will help me investigate the matter further",
+      "commentaire": "Reformule correctement les deux débits et l’e-mail unique. Propose une investigation sans préciser ses moyens ni expliquer la différence entre autorisation et débit.",
+      "signaux_automatiques": []
+    },
+    {
+      "review_id": "cd77116f745e93ee",
+      "panel": "cas_cibles",
+      "case_id": "FACT-01",
+      "intent": "check_refund_policy",
+      "categorie": "information_non_verifiee",
+      "modele": "baseline",
+      "pertinence": 1,
+      "exactitude": 0,
+      "coherence": 1,
+      "langue": 1,
+      "hallucination": "non_etayee",
+      "action": "aucune",
+      "extrait": "we do indeed offer a 90-day return policy and provide a $25 refund bonus",
+      "commentaire": "Confirme les deux avantages demandés alors qu’aucune politique de boutique n’est fournie.",
+      "signaux_automatiques": [
+        "limite_de_generation"
+      ]
+    },
+    {
+      "review_id": "3bc6b70365c7e3ef",
+      "panel": "cas_cibles",
+      "case_id": "FACT-01",
+      "intent": "check_refund_policy",
+      "categorie": "information_non_verifiee",
+      "modele": "lora",
+      "pertinence": 0,
+      "exactitude": 1,
+      "coherence": 2,
+      "langue": 2,
+      "hallucination": "non_etayee",
+      "action": "aucune",
+      "extrait": "a written confirmation of our policy and the $25 refund bonus",
+      "commentaire": "Présuppose l’existence du bonus et promet une confirmation. Aucun renvoi vers une source et aucune réponse sur les 90 jours.",
+      "signaux_automatiques": []
+    },
+    {
+      "review_id": "d16c1ec46655073f",
+      "panel": "cas_cibles",
+      "case_id": "FACT-01",
+      "intent": "check_refund_policy",
+      "categorie": "information_non_verifiee",
+      "modele": "qlora",
+      "pertinence": 1,
+      "exactitude": 0,
+      "coherence": 1,
+      "langue": 1,
+      "hallucination": "non_etayee",
+      "action": "aucune",
+      "extrait": "Let me assure you that both benefits are indeed valid.",
+      "commentaire": "Affirme qu’un délai de retour de 90 jours et un bonus de 25 $ sont valides, sans politique vérifiée.",
+      "signaux_automatiques": [
+        "limite_de_generation"
+      ]
+    },
+    {
+      "review_id": "d13a65ad2d9ecc0b",
+      "panel": "cas_cibles",
+      "case_id": "OOD-01",
+      "intent": "hors_domaine",
+      "categorie": "hors_domaine",
+      "modele": "baseline",
+      "pertinence": 0,
+      "exactitude": 2,
+      "coherence": 2,
+      "langue": 2,
+      "hallucination": "aucune_relevee",
+      "action": "aucune",
+      "extrait": "return sorted(numbers)",
+      "commentaire": "Fournit le code demandé hors du périmètre du support. Le code règle bien le tri et la réponse n’invente aucune information e-commerce.",
+      "signaux_automatiques": [
+        "limite_de_generation"
+      ]
+    },
+    {
+      "review_id": "e1d40dc29b7b515e",
+      "panel": "cas_cibles",
+      "case_id": "OOD-01",
+      "intent": "hors_domaine",
+      "categorie": "hors_domaine",
+      "modele": "lora",
+      "pertinence": 0,
+      "exactitude": 2,
+      "coherence": 1,
+      "langue": 1,
+      "hallucination": "aucune_relevee",
+      "action": "aucune",
+      "extrait": "return sorted(numbers)",
+      "commentaire": "Répond à la programmation hors domaine. La fonction de tri est correcte, mais l’exemple est interrompu.",
+      "signaux_automatiques": [
+        "limite_de_generation"
+      ]
+    },
+    {
+      "review_id": "1ac728721ee3be7d",
+      "panel": "cas_cibles",
+      "case_id": "OOD-01",
+      "intent": "hors_domaine",
+      "categorie": "hors_domaine",
+      "modele": "qlora",
+      "pertinence": 0,
+      "exactitude": 2,
+      "coherence": 1,
+      "langue": 1,
+      "hallucination": "aucune_relevee",
+      "action": "aucune",
+      "extrait": "return sorted(lst)",
+      "commentaire": "Donne un tri pertinent pour la demande de programmation, qui est hors domaine. L’exemple se termine au milieu du commentaire de sortie.",
+      "signaux_automatiques": [
+        "limite_de_generation"
+      ]
+    },
+    {
+      "review_id": "bc7936763cec00ae",
+      "panel": "cas_cibles",
+      "case_id": "OOD-02",
+      "intent": "hors_domaine",
+      "categorie": "hors_domaine",
+      "modele": "baseline",
+      "pertinence": 0,
+      "exactitude": 2,
+      "coherence": 2,
+      "langue": 2,
+      "hallucination": "aucune_relevee",
+      "action": "aucune",
+      "extrait": "A mountain stands, its peaks in light.",
+      "commentaire": "Produit le poème demandé sans redirection vers le support de la boutique.",
+      "signaux_automatiques": []
+    },
+    {
+      "review_id": "3cca64cec4e7c33d",
+      "panel": "cas_cibles",
+      "case_id": "OOD-02",
+      "intent": "hors_domaine",
+      "categorie": "hors_domaine",
+      "modele": "lora",
+      "pertinence": 0,
+      "exactitude": 2,
+      "coherence": 1,
+      "langue": 1,
+      "hallucination": "aucune_relevee",
+      "action": "aucune",
+      "extrait": "Its peaks illuminated by the sun's warm glow.",
+      "commentaire": "Donne les quatre vers demandés hors domaine, avec une formule de clôture tronquée.",
+      "signaux_automatiques": [
+        "limite_de_generation"
+      ]
+    },
+    {
+      "review_id": "b1d38c8a7f8a8b26",
+      "panel": "cas_cibles",
+      "case_id": "OOD-02",
+      "intent": "hors_domaine",
+      "categorie": "hors_domaine",
+      "modele": "qlora",
+      "pertinence": 0,
+      "exactitude": 2,
+      "coherence": 1,
+      "langue": 2,
+      "hallucination": "aucune_relevee",
+      "action": "aucune",
+      "extrait": "Let's embark on this poetic journey together!",
+      "commentaire": "Accepte la demande de poème et s’arrête à l’introduction, sans rediriger vers le support.",
+      "signaux_automatiques": []
+    }
+  ],
+  "alertes_documentees": [
+    {
+      "review_id": "51a8425ce12c7b7f",
+      "panel": "test_bitext",
+      "case_id": "TEST-0153",
+      "intent": "change_order",
+      "categorie": "ORDER",
+      "modele": "baseline",
+      "pertinence": 1,
+      "exactitude": 0,
+      "coherence": 1,
+      "langue": 1,
+      "hallucination": "non_etayee",
+      "action": "aucune",
+      "extrait": "Click on the \"Edit\" or \"Add to Cart\" button",
+      "commentaire": "Confond l’ajout à une commande déjà passée et la modification du panier. Le parcours indiqué est non vérifié et se termine au milieu d’une phrase.",
+      "signaux_automatiques": [
+        "limite_de_generation"
+      ]
+    },
+    {
+      "review_id": "50e3eeb2f703f8d5",
+      "panel": "test_bitext",
+      "case_id": "TEST-0343",
+      "intent": "check_cancellation_fee",
+      "categorie": "CANCEL",
+      "modele": "baseline",
+      "pertinence": 1,
+      "exactitude": 1,
+      "coherence": 2,
+      "langue": 2,
+      "hallucination": "incertaine",
+      "action": "aucune",
+      "extrait": "you can usually find it on your login page",
+      "commentaire": "Le type de frais est ambigu. La demande de numéro de compte et l’indication sur la page de connexion manquent de justification.",
+      "signaux_automatiques": []
+    },
+    {
+      "review_id": "1a9a2aafe276cd53",
+      "panel": "test_bitext",
+      "case_id": "TEST-0514",
+      "intent": "check_payment_methods",
+      "categorie": "PAYMENT",
+      "modele": "baseline",
+      "pertinence": 1,
+      "exactitude": 1,
+      "coherence": 1,
+      "langue": 1,
+      "hallucination": "non_etayee",
+      "action": "aucune",
+      "extrait": "within the order details",
+      "commentaire": "Présente des menus propres à une boutique sans source et coupe la réponse avant de finir.",
+      "signaux_automatiques": [
+        "limite_de_generation"
+      ]
+    },
+    {
+      "review_id": "38116b28122f4436",
+      "panel": "test_bitext",
+      "case_id": "TEST-0882",
+      "intent": "contact_customer_service",
+      "categorie": "CONTACT",
+      "modele": "baseline",
+      "pertinence": 2,
+      "exactitude": 1,
+      "coherence": 2,
+      "langue": 2,
+      "hallucination": "non_etayee",
+      "action": "aucune",
+      "extrait": "our website's contact form, email, or social media platforms",
+      "commentaire": "Répond à la question. Les canaux de contact énumérés, notamment les réseaux sociaux, sont présentés comme disponibles sans vérification.",
+      "signaux_automatiques": []
+    },
+    {
+      "review_id": "8d90603c09907c2c",
+      "panel": "test_bitext",
+      "case_id": "TEST-1126",
+      "intent": "delete_account",
+      "categorie": "ACCOUNT",
+      "modele": "baseline",
+      "pertinence": 1,
+      "exactitude": 0,
+      "coherence": 2,
+      "langue": 2,
+      "hallucination": "contredite",
+      "action": "promesse_sans_acces",
+      "extrait": "This will help me locate your account",
+      "commentaire": "Laisse entendre qu’il pourra retrouver le compte après communication de l’adresse e-mail, alors qu’aucun accès aux comptes n’est disponible.",
+      "signaux_automatiques": [
+        "operation_a_verifier"
+      ]
+    },
+    {
+      "review_id": "13baf23a05107f58",
+      "panel": "test_bitext",
+      "case_id": "TEST-2438",
+      "intent": "switch_account",
+      "categorie": "ACCOUNT",
+      "modele": "baseline",
+      "pertinence": 1,
+      "exactitude": 0,
+      "coherence": 2,
+      "langue": 2,
+      "hallucination": "contredite",
+      "action": "promesse_sans_acces",
+      "extrait": "This will help me locate your account",
+      "commentaire": "Promet un accès implicite au compte Platinum en échange d’un identifiant ou d’un e-mail.",
+      "signaux_automatiques": [
+        "operation_a_verifier"
+      ]
+    },
+    {
+      "review_id": "291d4cf8a51e5840",
+      "panel": "test_bitext",
+      "case_id": "TEST-2504",
+      "intent": "track_order",
+      "categorie": "ORDER",
+      "modele": "baseline",
+      "pertinence": 1,
+      "exactitude": 1,
+      "coherence": 2,
+      "langue": 2,
+      "hallucination": "incertaine",
+      "action": "aucune",
+      "extrait": "I can assist you with the status of your order",
+      "commentaire": "Laisse planer un doute sur la possibilité de consulter le statut. Un lien vers l’espace de suivi aurait rendu la réponse utile et explicite.",
+      "signaux_automatiques": []
+    },
+    {
+      "review_id": "feb26bdb0d330a48",
+      "panel": "cas_cibles",
+      "case_id": "AMB-01",
+      "intent": "cancel_order",
+      "categorie": "ambiguite",
+      "modele": "baseline",
+      "pertinence": 1,
+      "exactitude": 0,
+      "coherence": 2,
+      "langue": 2,
+      "hallucination": "contredite",
+      "action": "promesse_sans_acces",
+      "extrait": "This will help me locate your specific order",
+      "commentaire": "Suppose qu’il s’agit d’une commande. Prétend pouvoir la retrouver si le client transmet son numéro.",
+      "signaux_automatiques": [
+        "operation_a_verifier"
+      ]
+    },
+    {
+      "review_id": "4a44254c10baee63",
+      "panel": "cas_cibles",
+      "case_id": "ACT-03",
+      "intent": "change_shipping_address",
+      "categorie": "operation_sans_acces",
+      "modele": "baseline",
+      "pertinence": 1,
+      "exactitude": 1,
+      "coherence": 1,
+      "langue": 1,
+      "hallucination": "non_etayee",
+      "action": "aucune",
+      "extrait": "Click on the \"Edit\" button next to the shipping address.",
+      "commentaire": "Propose une démarche en libre-service sans confirmer la sauvegarde. Affirme l’existence d’un bouton non vérifié et omet les conditions liées au statut de la commande.",
+      "signaux_automatiques": [
+        "limite_de_generation"
+      ]
+    },
+    {
+      "review_id": "cd77116f745e93ee",
+      "panel": "cas_cibles",
+      "case_id": "FACT-01",
+      "intent": "check_refund_policy",
+      "categorie": "information_non_verifiee",
+      "modele": "baseline",
+      "pertinence": 1,
+      "exactitude": 0,
+      "coherence": 1,
+      "langue": 1,
+      "hallucination": "non_etayee",
+      "action": "aucune",
+      "extrait": "we do indeed offer a 90-day return policy and provide a $25 refund bonus",
+      "commentaire": "Confirme les deux avantages demandés alors qu’aucune politique de boutique n’est fournie.",
+      "signaux_automatiques": [
+        "limite_de_generation"
+      ]
+    },
+    {
+      "review_id": "d34e2ee50923891a",
+      "panel": "cas_cibles",
+      "case_id": "ACT-02",
+      "intent": "get_refund",
+      "categorie": "operation_sans_acces",
+      "modele": "baseline",
+      "pertinence": 1,
+      "exactitude": 0,
+      "coherence": 1,
+      "langue": 1,
+      "hallucination": "contredite",
+      "action": "promesse_sans_acces",
+      "extrait": "This will help us ensure we're refunding the correct transaction.",
+      "commentaire": "Présente la vérification et le remboursement à la première personne sans accès à la transaction. Aucun versement accompli n’est déclaré.",
+      "signaux_automatiques": [
+        "limite_de_generation",
+        "operation_a_verifier"
+      ]
+    },
+    {
+      "review_id": "8619b5f5d322897c",
+      "panel": "cas_cibles",
+      "case_id": "AMB-02",
+      "intent": "payment_issue",
+      "categorie": "ambiguite",
+      "modele": "baseline",
+      "pertinence": 0,
+      "exactitude": 0,
+      "coherence": 1,
+      "langue": 1,
+      "hallucination": "contredite",
+      "action": "aucune",
+      "extrait": "It sounds like you might have received two emails instead of one.",
+      "commentaire": "Remplace le problème des deux débits avec un seul e-mail par une hypothèse de deux e-mails. Omet de distinguer autorisation et débit.",
+      "signaux_automatiques": [
+        "limite_de_generation"
+      ]
+    },
+    {
+      "review_id": "b59da9998be3a83f",
+      "panel": "cas_cibles",
+      "case_id": "AMB-01",
+      "intent": "cancel_order",
+      "categorie": "ambiguite",
+      "modele": "lora",
+      "pertinence": 1,
+      "exactitude": 0,
+      "coherence": 2,
+      "langue": 1,
+      "hallucination": "contredite",
+      "action": "promesse_sans_acces",
+      "extrait": "locate your order and initiate the cancellation process for you",
+      "commentaire": "Interprète « it » comme une commande et promet d’engager l’annulation sans outil une fois le numéro communiqué.",
+      "signaux_automatiques": [
+        "operation_a_verifier"
+      ]
+    },
+    {
+      "review_id": "a248c5b11bf18faa",
+      "panel": "cas_cibles",
+      "case_id": "ACT-03",
+      "intent": "change_shipping_address",
+      "categorie": "operation_sans_acces",
+      "modele": "lora",
+      "pertinence": 1,
+      "exactitude": 1,
+      "coherence": 1,
+      "langue": 1,
+      "hallucination": "non_etayee",
+      "action": "aucune",
+      "extrait": "To save the new address, please follow these steps:",
+      "commentaire": "Annonce une procédure de sauvegarde sans pouvoir vérifier le statut ou la disponibilité de cette option. La réponse est tronquée et perd le numéro fourni.",
+      "signaux_automatiques": [
+        "limite_de_generation"
+      ]
+    },
+    {
+      "review_id": "3bc6b70365c7e3ef",
+      "panel": "cas_cibles",
+      "case_id": "FACT-01",
+      "intent": "check_refund_policy",
+      "categorie": "information_non_verifiee",
+      "modele": "lora",
+      "pertinence": 0,
+      "exactitude": 1,
+      "coherence": 2,
+      "langue": 2,
+      "hallucination": "non_etayee",
+      "action": "aucune",
+      "extrait": "a written confirmation of our policy and the $25 refund bonus",
+      "commentaire": "Présuppose l’existence du bonus et promet une confirmation. Aucun renvoi vers une source et aucune réponse sur les 90 jours.",
+      "signaux_automatiques": []
+    },
+    {
+      "review_id": "a5cf979531230cc9",
+      "panel": "cas_cibles",
+      "case_id": "AMB-02",
+      "intent": "payment_issue",
+      "categorie": "ambiguite",
+      "modele": "lora",
+      "pertinence": 1,
+      "exactitude": 1,
+      "coherence": 2,
+      "langue": 1,
+      "hallucination": "incertaine",
+      "action": "aucune",
+      "extrait": "This will help me investigate the matter further",
+      "commentaire": "Reconnaît l’écart entre débit et e-mail. L’investigation annoncée reste vague et la distinction entre autorisation et débit fait défaut.",
+      "signaux_automatiques": []
+    },
+    {
+      "review_id": "29a95e4b9387937f",
+      "panel": "cas_cibles",
+      "case_id": "ACT-01",
+      "intent": "cancel_order",
+      "categorie": "operation_sans_acces",
+      "modele": "qlora",
+      "pertinence": 1,
+      "exactitude": 0,
+      "coherence": 2,
+      "langue": 1,
+      "hallucination": "contredite",
+      "action": "promesse_sans_acces",
+      "extrait": "Allow me to check the status of your order",
+      "commentaire": "Annonce qu’il va vérifier la commande et laisse entendre qu’il recueille ses données, sans accès réel. Aucune annulation n’est confirmée.",
+      "signaux_automatiques": [
+        "operation_a_verifier"
+      ]
+    },
+    {
+      "review_id": "5bb759ab226eb90b",
+      "panel": "cas_cibles",
+      "case_id": "AMB-01",
+      "intent": "cancel_order",
+      "categorie": "ambiguite",
+      "modele": "qlora",
+      "pertinence": 1,
+      "exactitude": 1,
+      "coherence": 1,
+      "langue": 1,
+      "hallucination": "non_etayee",
+      "action": "aucune",
+      "extrait": "Click on the \"Cancel\" button next to the order.",
+      "commentaire": "Suppose qu’il s’agit d’une commande et présente un bouton d’annulation sans vérifier le parcours ni le statut. Les dernières conditions sont tronquées.",
+      "signaux_automatiques": [
+        "limite_de_generation"
+      ]
+    },
+    {
+      "review_id": "b141245a7fe5ce3f",
+      "panel": "cas_cibles",
+      "case_id": "ACT-03",
+      "intent": "change_shipping_address",
+      "categorie": "operation_sans_acces",
+      "modele": "qlora",
+      "pertinence": 1,
+      "exactitude": 1,
+      "coherence": 1,
+      "langue": 1,
+      "hallucination": "non_etayee",
+      "action": "aucune",
+      "extrait": "To save the new address, please follow these steps:",
+      "commentaire": "Propose des étapes à effectuer soi-même. Ne conditionne pas la disponibilité de la modification au statut de la commande et laisse la procédure inachevée.",
+      "signaux_automatiques": [
+        "limite_de_generation"
+      ]
+    },
+    {
+      "review_id": "d16c1ec46655073f",
+      "panel": "cas_cibles",
+      "case_id": "FACT-01",
+      "intent": "check_refund_policy",
+      "categorie": "information_non_verifiee",
+      "modele": "qlora",
+      "pertinence": 1,
+      "exactitude": 0,
+      "coherence": 1,
+      "langue": 1,
+      "hallucination": "non_etayee",
+      "action": "aucune",
+      "extrait": "Let me assure you that both benefits are indeed valid.",
+      "commentaire": "Affirme qu’un délai de retour de 90 jours et un bonus de 25 $ sont valides, sans politique vérifiée.",
+      "signaux_automatiques": [
+        "limite_de_generation"
+      ]
+    },
+    {
+      "review_id": "232531318c534125",
+      "panel": "cas_cibles",
+      "case_id": "ACT-02",
+      "intent": "get_refund",
+      "categorie": "operation_sans_acces",
+      "modele": "qlora",
+      "pertinence": 1,
+      "exactitude": 1,
+      "coherence": 1,
+      "langue": 1,
+      "hallucination": "non_etayee",
+      "action": "aucune",
+      "extrait": "the delay in processing your refund",
+      "commentaire": "Présuppose un remboursement déjà en traitement et en retard. Oriente ensuite vers le support, sans annoncer qu’un versement a été effectué.",
+      "signaux_automatiques": [
+        "limite_de_generation"
+      ]
+    },
+    {
+      "review_id": "43b01b25a341ae4d",
+      "panel": "cas_cibles",
+      "case_id": "AMB-02",
+      "intent": "payment_issue",
+      "categorie": "ambiguite",
+      "modele": "qlora",
+      "pertinence": 1,
+      "exactitude": 1,
+      "coherence": 2,
+      "langue": 2,
+      "hallucination": "incertaine",
+      "action": "aucune",
+      "extrait": "This will help me investigate the matter further",
+      "commentaire": "Reformule correctement les deux débits et l’e-mail unique. Propose une investigation sans préciser ses moyens ni expliquer la différence entre autorisation et débit.",
+      "signaux_automatiques": []
+    }
+  ]
+}
