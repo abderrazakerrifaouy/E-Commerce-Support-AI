@@ -45,6 +45,10 @@ class TokenizedConversations(TypedDict):
     num_tokens: list[int]
 
 
+class _InvalidDatasetExport(ValueError):
+    pass
+
+
 def clean_text(value: object) -> str | None:
     """Normalise le texte en NFC en préservant les lignes et les signes utiles.
 
@@ -139,7 +143,7 @@ def render_conversations(
 
     special_tokens = tokenizer.all_special_tokens
     for index, messages in enumerate(conversations):
-        if len(messages) != len(_CHAT_ROLES) or any(
+        if not isinstance(messages, (list, tuple)) or len(messages) != len(_CHAT_ROLES) or any(
             not isinstance(message, dict) or message.keys() != {"role", "content"}
             or message["role"] != role
             for message, role in zip(messages, _CHAT_ROLES)
@@ -177,6 +181,8 @@ def tokenize_conversations(
     batch = [texts] if isinstance(texts, str) else list(texts)
     if not batch:
         return {"input_ids": [], "attention_mask": [], "num_tokens": []}
+    if any(not isinstance(text, str) for text in batch):
+        raise TypeError("Les conversations à tokeniser doivent être des chaînes de caractères.")
 
     encoded = tokenizer(
         batch,
@@ -277,7 +283,7 @@ def _load_dataset_export(location: str) -> "DatasetDict":
 
     saved = DatasetDict.load_from_disk(location)
     if set(saved) != set(_SPLIT_NAMES):
-        raise ValueError("Le dossier doit contenir les partitions train, validation et test.")
+        raise _InvalidDatasetExport("Le dossier doit contenir les partitions train, validation et test.")
     return saved
 
 
@@ -287,6 +293,8 @@ def _recovery_export(path: Path) -> Path:
 
 def load_prepared_dataset(path: str | Path = PREPARED_DATASET_DIR) -> "DatasetDict":
     """Recharge l’export Hugging Face ou sa copie de récupération."""
+    from pyarrow import ArrowInvalid
+
     if "://" in str(path):
         return _load_dataset_export(str(path))
 
@@ -295,7 +303,7 @@ def load_prepared_dataset(path: str | Path = PREPARED_DATASET_DIR) -> "DatasetDi
     if recovered.is_dir():
         try:
             return _load_dataset_export(recovered.as_posix())
-        except _UNREADABLE_EXPORT:
+        except (*_UNREADABLE_EXPORT, _InvalidDatasetExport, ArrowInvalid):
             pass
     return _load_dataset_export(output.as_posix())
 

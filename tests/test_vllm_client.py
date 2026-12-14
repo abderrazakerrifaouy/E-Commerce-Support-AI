@@ -88,6 +88,22 @@ def test_vllm_client_surfaces_http_errors_and_checks_generation_budget(api):
     assert not seen
 
 
+@pytest.mark.parametrize("instruction, options, expected", [
+    (None, {}, "doit contenir du texte"),
+    (" \n", {}, "doit contenir du texte"),
+    ("Track my order.", {"max_tokens": True}, "max_tokens"),
+    ("Track my order.", {"max_tokens": 1.5}, "max_tokens"),
+    ("Track my order.", {"history": [{"role": "system", "content": "extra prompt"}]}, "historique"),
+    ("Track my order.", {"history": [{"role": "assistant", "content": None}]}, "historique"),
+])
+def test_vllm_client_validates_inputs_before_network_call(api, instruction, options, expected):
+    url, model_dir, seen = api
+    client = inference.VLLMClient(url, model_dir=model_dir, api_key="test-key")
+    with pytest.raises(ValueError, match=expected):
+        client.chat(instruction, **options)
+    assert not seen
+
+
 def test_vllm_start_refuses_to_reuse_an_occupied_port(api, monkeypatch):
     url, model_dir, _ = api
     config_path = model_dir / "serve.yaml"

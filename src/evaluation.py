@@ -11,6 +11,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import asdict
 from hashlib import file_digest, sha256
 from importlib.metadata import version
+from numbers import Integral
 from pathlib import Path
 from random import Random
 from statistics import mean
@@ -67,6 +68,9 @@ def _write_json(path: Path, payload: dict[str, Any]) -> None:
 def preview_indices(test: "Dataset", seed: int = 42) -> list[int]:
     """Choisit une demande dans chacune des quatre intentions de contrôle."""
     intents = list(test.with_format(None)["intent"])
+    missing = set(_PREVIEW_INTENTS) - set(intents)
+    if missing:
+        raise ValueError(f"Intentions manquantes pour l’aperçu ({', '.join(sorted(missing))}).")
     random = Random(seed)
     return [random.choice([i for i, label in enumerate(intents) if label == intent]) for intent in _PREVIEW_INTENTS]
 
@@ -88,8 +92,10 @@ def collect_predictions(
     fields = ["instruction", "response", "category", "intent"]
     test = test.with_format(None).select_columns(fields)
     selected = list(range(len(test))) if indices is None else list(indices)
-    if not selected or len(set(selected)) != len(selected) or any(i < 0 or i >= len(test) for i in selected):
+    if (not selected or any(isinstance(i, bool) or not isinstance(i, Integral) or not 0 <= i < len(test) for i in selected)
+            or len(set(selected)) != len(selected)):
         raise ValueError("Sélectionnez au moins une ligne de test avec des indices distincts et valides.")
+    selected = [int(index) for index in selected]
     examples = [
         {"test_index": index, "instruction": row["instruction"], "reference": row["response"],
          "category": row["category"], "intent": row["intent"]}

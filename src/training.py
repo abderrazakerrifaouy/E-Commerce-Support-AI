@@ -333,15 +333,25 @@ def prepare_sft_dataset(
     if len(dataset) == 0 or max_length < 1:
         raise ValueError("Le split doit être non vide et max_length doit être positif.")
     if "labels" in dataset.column_names:
-        if not {"input_ids", "labels"}.issubset(dataset.column_names):
+        if "input_ids" not in dataset.column_names:
             raise ValueError("Un split SFT déjà préparé doit contenir input_ids et labels.")
-        if max(map(len, dataset["input_ids"])) > max_length:
-            raise ValueError(f"Le split SFT contient une séquence au-delà de max_length={max_length}.")
-        return dataset.with_format(None).select_columns(["input_ids", "labels"])
+        prepared = dataset.with_format(None).select_columns(["input_ids", "labels"])
+        for index, (ids, labels) in enumerate(zip(prepared["input_ids"], prepared["labels"], strict=True)):
+            if not isinstance(ids, list) or not isinstance(labels, list):
+                raise ValueError(f"Séquences input_ids ou labels invalides à la ligne {index} du split SFT.")
+            if len(ids) > max_length:
+                raise ValueError(f"Ligne {index} du split SFT au-delà de max_length={max_length}.")
+            if len(ids) != len(labels) or not any(label != -100 for label in labels[1:]):
+                raise ValueError(f"Labels SFT invalides à la ligne {index} (longueur ou supervision causale).")
+        return prepared
     if tokenizer.eos_token_id is None:
         raise ValueError("Le tokenizer doit définir le token de fin de réponse.")
 
-    dataset = dataset.with_format(None).select_columns(["messages", "input_ids", "attention_mask"])
+    columns = ["messages", "input_ids", "attention_mask"]
+    missing = set(columns) - set(dataset.column_names)
+    if missing:
+        raise ValueError(f"Colonnes SFT manquantes ({', '.join(sorted(missing))}).")
+    dataset = dataset.with_format(None).select_columns(columns)
     # Le template Qwen ferme la réponse avec <|im_end|> suivi d'un saut de ligne.
     newline_ids = tokenizer("\n", add_special_tokens=False)["input_ids"]
     footer = [tokenizer.eos_token_id, *newline_ids]

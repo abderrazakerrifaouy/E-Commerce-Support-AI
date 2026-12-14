@@ -35,8 +35,8 @@ class GenerationSettings:
     batch_size: int = 1
 
     def __post_init__(self) -> None:
-        if self.max_new_tokens < 1 or self.batch_size < 1:
-            raise ValueError("max_new_tokens et batch_size doivent être strictement positifs.")
+        if any(type(value) is not int or value < 1 for value in (self.max_new_tokens, self.batch_size)):
+            raise ValueError("max_new_tokens et batch_size doivent être des entiers strictement positifs.")
 
 
 @dataclass(frozen=True)
@@ -100,6 +100,11 @@ def load_adapter_model(
     directory = Path(adapter_dir)
     if not (directory / "adapter_config.json").is_file() or not (directory / "adapter_model.safetensors").is_file():
         raise FileNotFoundError(f"Export PEFT incomplet dans {directory} (configuration et poids requis).")
+    metadata = _read_json(directory / "adapter_config.json")
+    if (not isinstance(metadata, dict) or metadata.get("peft_type") != "LORA"
+            or metadata.get("base_model_name_or_path") not in (None, MODEL_ID)
+            or metadata.get("revision") not in (None, MODEL_REVISION)):
+        raise ValueError(f"L’adaptateur dans {directory} doit correspondre au LoRA de la révision Qwen attendue.")
 
     config = None
     if quantization is not None:
@@ -148,7 +153,7 @@ def generate_responses(
         padding=True,
         return_dict=True,
         return_tensors="pt",
-        tokenizer_kwargs={"padding_side": "left"},
+        tokenizer_kwargs={"padding_side": "left", "return_token_type_ids": False},
     ).to(model.device)
     prompt_width = inputs["input_ids"].shape[1]
     eos = model.generation_config.eos_token_id
@@ -399,14 +404,18 @@ class VLLMClient:
     def _chat_payload(
         self, instruction: str, *, history: Sequence[Mapping[str, str]] = (), max_tokens: int | None = None,
     ) -> dict:
-        if not instruction.strip():
+        if not isinstance(instruction, str) or not instruction.strip():
             raise ValueError("La demande doit contenir du texte.")
         limit = self.max_tokens if max_tokens is None else max_tokens
-        if not 1 <= limit <= self.max_tokens:
-            raise ValueError(f"max_tokens doit être compris entre 1 et {self.max_tokens}.")
+        if type(limit) is not int or not 1 <= limit <= self.max_tokens:
+            raise ValueError(f"max_tokens doit être un entier compris entre 1 et {self.max_tokens}.")
+        messages = list(history)
+        if any(not isinstance(message, Mapping) or message.get("role") not in ("user", "assistant")
+               or not isinstance(message.get("content"), str) for message in messages):
+            raise ValueError("L’historique doit contenir des messages texte user ou assistant.")
         return {
             "model": self.model,
-            "messages": [self.system_message, *history, {"role": "user", "content": instruction}],
+            "messages": [self.system_message, *messages, {"role": "user", "content": instruction}],
             "temperature": self.temperature,
             "max_tokens": limit,
             "stop_token_ids": self.stop_token_ids,
@@ -464,7 +473,7 @@ def measure_transformers_batch(
     conversations = [[system_message, {"role": "user", "content": text}] for text in instructions]
     inputs = tokenizer.apply_chat_template(
         conversations, add_generation_prompt=True, tokenize=True, padding=True, return_dict=True,
-        return_tensors="pt", tokenizer_kwargs={"padding_side": "left"},
+        return_tensors="pt", tokenizer_kwargs={"padding_side": "left", "return_token_type_ids": False},
     )
     prompt_ids = [tuple(row[mask.bool()].tolist()) for row, mask in zip(
         inputs["input_ids"], inputs["attention_mask"], strict=True,
