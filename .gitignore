@@ -24,6 +24,7 @@ __pycache__/
 !/data/processed/.gitkeep
 /models/final/
 /results/predictions/.*.json.lock
+/results/**/.inference_benchmark*.lock
 *.safetensors
 *.gguf
 *.bin

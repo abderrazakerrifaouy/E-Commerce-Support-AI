@@ -1,98 +1,149 @@
-# E-Commerce-Support-AI
+# E-Commerce Support AI
 
-Ce projet vise à spécialiser Qwen2.5-1.5B-Instruct pour répondre aux demandes de support client e-commerce. Il comparera le modèle de base à deux variantes adaptées avec LoRA et QLoRA.
+Le projet adapte Qwen2.5-1.5B-Instruct au support client e-commerce et compare le modèle d’origine à deux variantes PEFT, LoRA et QLoRA. Le modèle LoRA retenu pour le déploiement est disponible sous forme d’export BF16. Son rechargement et sa génération ont été testés sur CPU. Le démarrage vLLM, le benchmark comparatif d’inférence et l’intégration de bout en bout restent à valider sur Linux CUDA.
 
-- Modèle de base — [Qwen2.5-1.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct)
-- Corpus — [Bitext Customer Support LLM Chatbot Training Dataset](https://huggingface.co/datasets/bitext/Bitext-customer-support-llm-chatbot-training-dataset)
+## Données et modèle
 
-Le dépôt contient le squelette initial du projet. Les notebooks décrivent les étapes à implémenter et les fichiers YAML définissent le protocole prévu.
+Le corpus Bitext contient 26 872 paires de demandes et réponses, réparties entre 27 intentions et 11 catégories dans les données utilisées. Le prétraitement normalise le texte, contrôle les champs manquants et les paires dupliquées, et préserve les sauts de ligne et variables des gabarits. Les textes identiques et leurs groupes transitifs restent dans la même partition. La répartition stratifiée par intention utilise la graine 42 et produit 21 498 exemples d’entraînement, 2 687 de validation et 2 687 de test. Les conversations suivent le gabarit de chat Qwen et utilisent un plafond de 584 tokens pour les entraînements. [Corpus Bitext](https://huggingface.co/datasets/bitext/Bitext-customer-support-llm-chatbot-training-dataset) · [Prétraitement et contrôles](notebooks/02_nlp_preprocessing.ipynb)
 
-## Environnement
+Qwen2.5-1.5B-Instruct est un modèle causal de 1,54 milliard de paramètres, avec 28 couches et une attention GQA de 12 têtes de requête pour 2 têtes clé-valeur. Le projet fixe la révision du checkpoint et déploie un contexte de 2 048 tokens par défaut. [Fiche Qwen2.5-1.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct)
 
-Le projet utilise Python 3.11.18 et `uv`. Depuis la racine, copier `.env.example` vers `.env` avec `Copy-Item .env.example .env` sous PowerShell ou `cp .env.example .env` sous Linux. Le jeton `HF_TOKEN` est facultatif. Les commandes JupyterLab chargent `.env` et transmettent ses variables aux noyaux.
+| Variante | Configuration | Époques terminées | Meilleure époque | Perte de validation | Durée |
+| --- | --- | ---: | ---: | ---: | ---: |
+| LoRA | Rang 16, alpha 32, dropout 0,05 sur `q_proj`, `k_proj`, `v_proj`, `o_proj` | 6 | 4 | 0,5932 | 12 081 s |
+| QLoRA | Même architecture d’adaptateur, base BitsAndBytes NF4 4 bits, double quantification, calcul BF16 | 10 | 9 | 0,6050 | 9 401 s |
 
-### Exploration sur CPU
+Les deux entraînements utilisent un taux d’apprentissage de 2 × 10⁻⁴ et retiennent le meilleur checkpoint sur la perte de validation. LoRA a été retenu pour déploiement à l’étape 10 752 sur ce critère. Les rapports disponibles ne renseignent pas la VRAM ni le GPU des entraînements. [Rapport d’entraînement](results/metrics/training_comparison.csv) · [Config LoRA](configs/lora.yaml) · [Config QLoRA](configs/qlora.yaml)
 
-```shell
+## Résultats disponibles
+
+| Évaluation | Modèle | Cas | BLEU | ROUGE-L F1 | BERTScore F1 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Test complet | Baseline | 2 687 | 6,01 | 0,2359 | 0,8011 |
+| Aperçu CPU commun | Baseline | 4 | 8,39 | 0,2654 | 0,8198 |
+| Aperçu CPU commun | LoRA | 4 | 18,71 | 0,3583 | 0,8486 |
+| Aperçu CPU commun | QLoRA | 4 | 18,89 | 0,4684 | 0,8711 |
+
+Le dépôt contient l’évaluation complète du Baseline et l’aperçu commun aux trois modèles. Le rapport complet de la comparaison Vast.ai mentionnée dans le brief est absent des fichiers disponibles. Les quatre demandes de l’aperçu sont insuffisantes pour établir un classement sur le test complet. Le dépôt contient aussi un diagnostic d’inférence Transformers sur CPU aux niveaux 1 et 2. [Baseline complet](results/metrics/baseline_test.json) · [Aperçu commun](results/metrics/models_comparison_preview.csv) · [Diagnostic CPU](results/metrics/inference_benchmark_cpu_preview.json)
+
+La prélecture Codex documente des réponses tronquées, des détails de politique commerciale non étayés et des promesses d’action sans accès. Le LoRA retenu promet notamment d’initier une annulation dans un cas et répond aux deux demandes hors domaine du panel ciblé. Une revue humaine à l’aveugle est prévue dans le notebook 07. Le service génère du texte et n’accède ni aux commandes réelles ni aux politiques privées d’une boutique. [Rapport de prélecture](results/metrics/human_review_summary.json) · [Notebook 07](notebooks/07_models_evaluation.ipynb)
+
+## Architecture du dépôt
+
+| Chemin | Contenu |
+| --- | --- |
+| `notebooks/01–04` | Exploration, préparation de Bitext, étude de Qwen et évaluation du Baseline |
+| `notebooks/05–07` | LoRA, QLoRA, comparaison et sélection de l’export |
+| `notebooks/08_vllm_inference.ipynb` | Contrôles, serveur, conversation, concurrence, benchmark et graphiques |
+| `src/preprocessing.py`, `src/training.py`, `src/evaluation.py` | Données, entraînement et évaluation |
+| `src/inference.py`, `src/inference_benchmark.py` | Export, client HTTP, cycle de vie vLLM et mesure des performances |
+| `configs/`, `scripts/` | Paramètres des entraînements et du serveur, environnement vLLM et commandes Vast.ai |
+| `data/`, `models/` | Corpus, partitions, adaptateurs, rapports d’entraînement et export final |
+| `results/`, `tests/` | Prédictions, métriques, graphiques et tests |
+
+## Windows
+
+Installez UV, puis lancez ces commandes depuis le dépôt dans PowerShell.
+
+```powershell
 uv python install 3.11.18
 uv sync --locked --extra cpu
-uv run --locked --extra cpu --env-file .env -- jupyter lab
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+uv run --no-sync --env-file .env -- python -m src.inference inspect-final
+uv run --no-sync --env-file .env -- python -m pytest -ra
+uv run --no-sync --env-file .env -- jupyter lab
 ```
 
-Les notebooks 01 à 07 utilisent le noyau **Python 3 (ipykernel)** de `.venv`. PyTorch, Transformers, Datasets, PEFT, TRL et BitsAndBytes sont installés sur Windows et Linux x86-64. Le fichier `requirements.txt` est l’export verrouillé du profil CPU. Dans un environnement virtuel dédié, l’installer avec `uv pip sync --torch-backend cpu --require-hashes requirements.txt`.
+Utilisez le noyau `Python 3 (ipykernel)` de `.venv` pour les notebooks CPU. L’inspection requiert `models/final/`. Pour le construire à partir des poids LoRA, remplacez `inspect-final` par `prepare-final`. Windows convient aux contrôles CPU et à l’export. Le serveur vLLM du projet s’exécute sous Linux. [Installation GPU vLLM](https://docs.vllm.ai/en/v0.35.0/getting_started/installation/gpu/)
 
-Après une mise à jour du verrou principal, régénérer l’export CPU avec la commande suivante.
+## Vast.ai
 
-```shell
-uv export --locked --extra cpu --no-dev --no-annotate -o requirements.txt
+Réservez une instance Linux x86_64 avec un GPU NVIDIA BF16, glibc 2.28 ou ultérieure et un pilote compatible CUDA 13.0, de branche R580 ou plus récente. Les RTX 4090 (SM 8.9) et RTX 5090 (SM 12.0) sont des cibles. Le script de contrôle vérifie le GPU visible et exécute une opération CUDA dans les deux environnements. Le serveur et le benchmark constituent les tests d’acceptation sur la carte choisie. [Architecture GPU NVIDIA](https://developer.nvidia.com/cuda/gpus) · [Pilotes CUDA](https://docs.nvidia.com/deploy/cuda-compatibility/latest/minor-version-compatibility.html) · [Installation GPU vLLM](https://docs.vllm.ai/en/v0.35.0/getting_started/installation/gpu/)
+
+| Environnement UV | Versions verrouillées |
+| --- | --- |
+| Racine, profil CPU | Python 3.11.18, PyTorch 2.15.0+cpu, Transformers 4.57.6, PEFT 0.22.0, TRL 0.26.2, BitsAndBytes 0.50.2 |
+| Racine, profil GPU x86_64 | PyTorch 2.11.0+cu128, mêmes versions Transformers, PEFT, TRL et BitsAndBytes, Liger 0.7.0 sous Linux |
+| `configs/vllm`, Linux x86_64 | Python 3.11.18, vLLM 0.35.0, PyTorch 2.14.0 avec pile CUDA 13, Transformers 5.25.1 |
+
+Les verrous sont indépendants. Utilisez la racine pour PEFT, l’export et pytest. Le benchmark exécute Transformers et vLLM dans la pile `configs/vllm`. UV installe depuis les deux verrous au setup. Les autres scripts réutilisent les environnements déjà synchronisés. PEFT 0.22.0 signale que le support de Transformers 4 est déprécié. Cette combinaison passe les tests locaux de la révision. [Gestion des verrous UV](https://docs.astral.sh/uv/concepts/projects/sync/)
+
+### Transférer les artefacts
+
+- Pour servir directement, copiez le dossier complet `models/final/` avec les Safetensors, le tokenizer, le gabarit de chat, les configurations et `deployment.json`. Les poids de cet export occupent environ 3,09 Go.
+- Pour reconstruire l’export, copiez `models/lora/best_adapter/adapter_model.safetensors` et sa configuration. Le dépôt fournit `models/lora/trainer_state.json`. La révision Qwen doit être disponible dans le cache Hugging Face ou téléchargeable.
+- Pour reprendre l’évaluation des modèles, copiez aussi les poids de `models/qlora/best_adapter/` et la partition préparée valide, avec ses sous-dossiers `train/`, `validation/` et `test/`. Utilisez le chemin `data/processed/bitext_qwen_stratified/` sur Vast.ai. L’API et le benchmark d’inférence n’utilisent pas ce dataset. Si le rapport comparatif complet existe sur la précédente instance Vast.ai, récupérez-le avec ses prédictions et son protocole.
+- Copiez le code de cette révision sur l’instance. Si cette révision a été publiée sur `origin/main`, récupérez-la avec `git pull --ff-only origin main`. Créez `.env` localement au besoin à partir de `.env.example` pour les paramètres `HF_HOME` et `VLLM_API_KEY`.
+
+### Installer et lancer
+
+```bash
+export CUDA_VISIBLE_DEVICES=0
+bash scripts/setup_vast.sh
+bash scripts/check_environment.sh
+bash scripts/prepare_final_model.sh
+bash scripts/start_vllm.sh
 ```
 
-### Entraînement sur GPU NVIDIA
+Le premier démarrage peut compiler ou télécharger des kernels selon la carte. Pour les précharger lors du setup, utilisez `VLLM_DOWNLOAD_KERNELS=1 bash scripts/setup_vast.sh`. Pour JupyterLab, ouvrez un tunnel depuis votre poste et sélectionnez **Python (vLLM)** pour le notebook 08. Les variables de contrôle initiales lancent les vérifications de l’API puis le benchmark `smoke`. [Kernels GPU vLLM](https://docs.vllm.ai/en/v0.35.0/getting_started/installation/gpu/)
 
-Le profil `gpu` sélectionne PyTorch CUDA 12.8 sur Windows et Linux x86-64. Vérifier le pilote avec `nvidia-smi` avant l’installation. [Guide PyTorch avec uv](https://docs.astral.sh/uv/guides/integration/pytorch/) · [Notes de version de CUDA 12.8](https://docs.nvidia.com/cuda/archive/12.8.0/cuda-toolkit-release-notes/index.html)
-
-```shell
-nvidia-smi
-uv sync --locked --extra gpu
-uv run --locked --extra gpu --env-file .env -- jupyter lab
+```bash
+uv run --no-sync -- jupyter lab --ip 127.0.0.1 --port 8888
 ```
 
-Exécuter cette cellule pour vérifier le noyau actif, la version CUDA de PyTorch et l’accès au GPU. Le dernier test effectue un calcul sur le GPU dès que CUDA est disponible.
+Avec un fichier `.env`, ajoutez `--env-file .env` avant `--` pour que Jupyter et son noyau héritent des réglages. Les scripts Vast.ai chargent automatiquement ce fichier lorsqu’il est présent.
+
+## API d’inférence
+
+Le profil [serve.yaml](configs/vllm/serve.yaml) règle l’adresse et le port, les délais d’attente, la génération et le budget du GPU. Par défaut, le service écoute sur `127.0.0.1:8000`, utilise BF16 et un budget de 80 % de VRAM, accepte 8 séquences actives, 4 096 tokens par itération et des sorties de 96 tokens à température 0. Le moteur vLLM gère PagedAttention et le continuous batching. Le prefix caching et le chunked prefill sont activés dans le YAML. Les logs sont ajoutés à `.cache/vllm/server.log`. Le serveur démarré au terminal s’arrête avec Ctrl+C. [Options du serveur vLLM](https://docs.vllm.ai/en/v0.35.0/cli/serve/) · [Optimisation vLLM](https://docs.vllm.ai/en/v0.35.0/configuration/optimization/)
+
+Le lanceur accepte uniquement une adresse loopback. Pour accéder depuis votre poste, utilisez un tunnel SSH vers l’instance. Si `VLLM_API_KEY` est définie, fournissez-la comme jeton Bearer pour les requêtes `/v1`. Gardez les autres routes vLLM derrière le tunnel, car la protection native ne couvre qu’une partie des routes. [Sécurité vLLM](https://docs.vllm.ai/en/v0.35.0/usage/security/)
+
+Depuis l’instance, avec le profil YAML par défaut et le serveur actif, vérifiez les trois routes via cURL. Dans le terminal client, exportez la même clé que celle du serveur si elle est utilisée.
+
+```bash
+auth=()
+if [[ -n "${VLLM_API_KEY:-}" ]]; then
+  auth=(-H "Authorization: Bearer $VLLM_API_KEY")
+fi
+curl --fail-with-body http://127.0.0.1:8000/health
+curl --fail-with-body "${auth[@]}" http://127.0.0.1:8000/v1/models
+curl --fail-with-body "${auth[@]}" -H 'Content-Type: application/json' \
+  --data-binary @models/final/request.json http://127.0.0.1:8000/v1/chat/completions
+```
+
+Le client Python lit le modèle servi, le prompt système et les réglages de génération du projet. Exécutez cet exemple depuis la racine avec le Python UV de l’un des deux environnements.
 
 ```python
-import sys
+from src.inference import VLLMClient, answer_text, load_vllm_config
 
-import torch
+client = VLLMClient.from_config(load_vllm_config())
+client.health()
+print(client.models())
 
-print(sys.executable)
-print("PyTorch", torch.__version__, "CUDA", torch.version.cuda)
-print("CUDA disponible", torch.cuda.is_available())
-if torch.cuda.is_available():
-    print(torch.cuda.get_device_name(0), torch.cuda.get_device_capability(0))
-    print(torch.ones(2, device="cuda").sum().item())
+question = "How can I check the delivery status of my order?"
+first = answer_text(client.chat(question))
+history = [{"role": "user", "content": question}, {"role": "assistant", "content": first}]
+for fragment in client.stream_chat("Can I check without signing in?", history=history):
+    print(fragment, end="", flush=True)
+print()
 ```
 
-### Inférence avec vLLM
+## Tests et benchmark
 
-Le projet UV `configs/vllm` verrouille vLLM 0.35.0 avec sa pile PyTorch CUDA 13.0. Exécuter les commandes depuis une copie du dépôt sous Linux x86-64 ou WSL2, avec glibc 2.28 ou ultérieure et un GPU NVIDIA compatible CUDA 13.0 de capacité de calcul 7.5 ou supérieure. [Installation GPU de vLLM](https://docs.vllm.ai/en/stable/getting_started/installation/gpu/) · [Compatibilité des pilotes CUDA](https://docs.nvidia.com/deploy/cuda-compatibility/latest/minor-version-compatibility.html)
+Arrêtez d’abord le serveur de démonstration et les autres charges d’inférence sur la carte. Les tests d’intégration GPU et le benchmark démarrent et arrêtent leurs propres serveurs.
 
-```shell
-nvidia-smi
-uv sync --locked --extra cpu
-uv sync --project configs/vllm --locked --python 3.11.18
-uv run --project configs/vllm --locked --env-file .env -- python -m ipykernel install --prefix .venv --name e-commerce-vllm --display-name "Python (vLLM)"
-uv run --locked --extra cpu --env-file .env -- jupyter lab
+```bash
+bash scripts/run_tests.sh -m 'not gpu'
+bash scripts/run_tests.sh -m 'gpu'
+bash scripts/run_benchmark.sh --profile smoke
+bash scripts/run_benchmark.sh --profile full
 ```
 
-Dans le notebook 08, sélectionner **Python (vLLM)** et exécuter `import vllm` puis `print(vllm.__version__)` avec la vérification CUDA ci-dessus.
+La sélection GPU couvre le test QLoRA/Liger et un test qui démarre un serveur vLLM réel sur un port de boucle locale, vérifie l’authentification, la génération, le prompt, le streaming multi-tour, quatre requêtes concurrentes et l’arrêt. Les tests ignorent explicitement les cas GPU lorsque CUDA est indisponible. Les tests HTTP locaux sur serveur de test vérifient le client et le protocole. Le test CPU de rechargement de l’export réel requiert `models/final/`.
 
-## Architecture
+Le profil `smoke` mesure 4 demandes par niveau (1 et 4) jusqu’à 16 nouveaux tokens. Le profil `full` mesure 64 requêtes par niveau (1, 4, 8, 16, 32) avec le plafond du YAML. Pour arrêter au niveau 16, ajoutez `--max-concurrency 16`. Les moteurs utilisent successivement le même modèle BF16, la même carte, le même tokenizer, le même prompt et les mêmes requêtes avec un warmup par niveau de concurrence. Avec 8 séquences actives par défaut, les autres requêtes en vol attendent dans la file de vLLM. Le rapport mesure la latence d’un lot local Transformers et celle du client HTTP loopback pour vLLM. Le TTFT observe le premier événement de token et le TPOT utilise la durée entre le premier et le dernier token. Les percentiles sont calculés sur les requêtes réussies. La VRAM et l’utilisation sont échantillonnées sur le GPU par NVML. Une mesure NVML non prise en charge est laissée vide. Un lot Transformers en OOM est compté en échec et les autres essais continuent. Une exécution avec échecs reste partielle et les gains des niveaux affectés sont laissés vides.
 
-| Chemin | Rôle |
-| --- | --- |
-| `data/raw/` et `data/processed/` | Corpus brut et partitions préparées |
-| `notebooks/` | Parcours d’exploration, de préparation, d’entraînement et d’évaluation |
-| `src/` | Modules Python dédiés au prétraitement, à l’entraînement, à l’évaluation et à l’inférence |
-| `configs/` | Paramètres des expériences LoRA et QLoRA |
-| `models/lora/` et `models/qlora/` | Adaptateurs et points de contrôle futurs |
-| `results/metrics/`, `results/plots/` et `results/predictions/` | Sorties d’évaluation |
-| `tests/` | Emplacement des futurs tests |
+Le premier rapport GPU écrit `results/metrics/inference_benchmark.json` et `inference_benchmark.csv` avec date, versions, GPU, configuration, demandes et agrégats. Les graphiques sont `inference_latency_comparison.png`, `inference_throughput_comparison.png`, `inference_ttft_comparison.png`, `inference_memory_comparison.png` et `inference_speedup.png` sous `results/plots/`. Les exécutions suivantes conservent les noms de fichiers dans `results/runs/<profil>-<horodatage>/`. Passez `--results-dir results/full` si vous souhaitez un dossier dédié dès le premier benchmark complet. Le code affiche le chemin du rapport réellement créé.
 
-Les notebooks décrivent les expériences. Les traitements réutilisables seront regroupés dans les modules de `src/` et les paramètres d’expérience resteront dans les fichiers YAML.
-
-## Parcours des notebooks
-
-1. `01_data_exploration.ipynb` — Schéma, distributions et qualité des données.
-2. `02_nlp_preprocessing.ipynb` — Nettoyage, découpage et format de conversation.
-3. `03_model_exploration.ipynb` — Configuration, tokenizer et format de dialogue de Qwen.
-4. `04_baseline_evaluation.ipynb` — Évaluation du modèle de base.
-5. `05_lora_finetuning.ipynb` — Entraînement des adaptateurs LoRA.
-6. `06_qlora_finetuning.ipynb` — Entraînement QLoRA avec quantification NF4 à 4 bits.
-7. `07_models_evaluation.ipynb` — Comparaison des trois variantes sur le jeu de test.
-8. `08_vllm_inference.ipynb` — Chargement des modèles et essais d’inférence avec vLLM.
-
-## Protocole prévu
-
-- Réserver 80 % du corpus à l’entraînement, 10 % à la validation et 10 % au test avec une graine fixée à 42.
-- Planifier au plus 10 époques pour LoRA et QLoRA, avec une évaluation à chaque époque et un arrêt anticipé après deux évaluations sans amélioration de la perte de validation. Retenir le meilleur point de contrôle.
-- Comparer les trois variantes sur le même jeu de test avec BLEU, ROUGE et BERTScore. Compléter avec une évaluation humaine de la pertinence, de l’exactitude, de la clarté et du ton sur un sous-ensemble commun.
+Sur Windows, les deux verrous UV ont passé le contrôle. La suite a donné **84 tests réussis et 2 ignorés** faute de Linux CUDA, dont le test d’intégration vLLM. Le notebook 08 a exécuté son parcours CPU et le modèle BF16 a généré du texte après rechargement. Un nouveau diagnostic Transformers sur CPU a réussi 4 requêtes sur 4 avec écriture du JSON, du CSV et du graphique dans un dossier local séparé. Les validations GPU restantes sont détaillées dans le [guide de déploiement](models/final_model.md).

@@ -46,7 +46,7 @@ def test_vllm_ttft_uses_first_token_id_in_chunked_sse(tmp_path, monkeypatch, inc
             client = inference.VLLMClient(f"http://127.0.0.1:{server.server_port}", model_dir=tmp_path)
             if include_usage:
                 measured = client.measure_chat("Track my order.", max_tokens=8, started=10)
-                assert measured == inference.TimedGeneration((1, 2, 3), 2, 2, 5)
+                assert measured == inference.TimedGeneration((1, 2, 3), 2, 2, 5, 3)
             else:
                 with pytest.raises(RuntimeError, match="Flux vLLM incomplet"):
                     client.measure_chat("Track my order.", max_tokens=8, started=10)
@@ -89,3 +89,48 @@ def test_comparison_checks_actual_prompt_ids():
     inference_benchmark._compare_prompts([baseline, target])
     with pytest.raises(RuntimeError, match="mêmes tokens de prompt"):
         inference_benchmark._compare_prompts([baseline, {**target, "prompt_sha256": "b"}])
+
+
+def test_scenario_keeps_successes_and_excludes_failed_and_single_token_tpot():
+    def measure(prompts, max_tokens, started):
+        if max_tokens == 4:
+            return [inference_benchmark.RequestFailure("CUDA out of memory")] * len(prompts)
+        return [
+            inference.TimedGeneration((1,), 3, 0.1, 1.2, 0.9),
+            inference.TimedGeneration((2,), 1, 0.2, 0.6, 0.2),
+            inference_benchmark.RequestFailure("CUDA out of memory"),
+        ]
+
+    summary, rows = inference_benchmark._scenario("transformers", measure, ["a", "b", "c"], 3, 16, None, None, 4)
+    assert (summary["requests_succeeded"], summary["requests_failed"], summary["warmup_requests_failed"]) == (2, 1, 3)
+    assert summary["p50_latency_seconds"] == pytest.approx(0.9)
+    assert summary["p95_latency_seconds"] == pytest.approx(1.17)
+    assert summary["p99_latency_seconds"] == pytest.approx(1.194)
+    assert summary["mean_tpot_seconds"] == pytest.approx(0.4)
+    assert rows[1]["tpot_seconds"] is None
+    assert rows[2]["error"] == "CUDA out of memory"
+
+
+def test_save_rerun_preserves_existing_metrics_and_builds_gpu_plots(tmp_path):
+    sample = {
+        "concurrency": 1, "mean_latency_seconds": 1.0, "mean_ttft_seconds": 0.2,
+        "gpu_peak_bytes": 1024, "gpu_idle_bytes": 128,
+    }
+    report = {
+        "profile": "smoke", "scope": "cuda_comparison", "environment": {"gpu": "test fixture"},
+        "protocol": {"concurrencies": [1]}, "summary": [{**sample, "engine": "transformers"}],
+        "speedup": [{"concurrency": 1, "latency_speedup": None}],
+    }
+    first = inference_benchmark.save_inference_benchmark(report, tmp_path)
+    original = first.read_bytes()
+    second = inference_benchmark.save_inference_benchmark({**report, "profile": "full"}, tmp_path)
+    assert first == tmp_path / "metrics/inference_benchmark.json"
+    assert second.parent.parent.parent == tmp_path / "runs"
+    assert first.read_bytes() == original
+    assert second.with_suffix(".csv").is_file()
+    plots = inference_benchmark.plot_inference_benchmark(second)
+    assert {path.name for path in plots} == {
+        "inference_latency_comparison.png", "inference_throughput_comparison.png", "inference_ttft_comparison.png",
+        "inference_memory_comparison.png", "inference_speedup.png",
+    }
+    assert all(path.read_bytes().startswith(b"\x89PNG") for path in plots)

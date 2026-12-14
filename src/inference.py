@@ -4,9 +4,12 @@ import json
 import os
 import subprocess
 import sys
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from hashlib import file_digest
+from ipaddress import ip_address
+from math import isfinite
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import monotonic, perf_counter, sleep
@@ -58,6 +61,7 @@ class TimedGeneration:
     generated_tokens: int
     ttft_seconds: float
     latency_seconds: float
+    last_token_seconds: float | None = None
 
 
 def load_base_model(
@@ -203,9 +207,27 @@ def inspect_final_model(model_dir: str | Path = FINAL_MODEL_DIR) -> dict:
 
     directory = Path(model_dir)
     manifest = _read_json(directory / "deployment.json")
+    if not isinstance(manifest, dict) or not isinstance(manifest.get("files"), dict):
+        raise ValueError(f"Manifeste de déploiement invalide dans {directory}.")
+    required = {"model.safetensors", "config.json", "generation_config.json", "request.json",
+                "tokenizer.json", "tokenizer_config.json", "chat_template.jinja"}
+    if not required <= manifest["files"].keys():
+        raise ValueError(f"Le manifeste de {directory} ne liste pas tous les fichiers requis.")
+    source = manifest.get("source")
+    if not isinstance(source, dict) or (
+        manifest.get("precision"), manifest.get("format"), source.get("base_model"),
+        source.get("base_revision"), source.get("variant"),
+    ) != ("bfloat16", "safetensors", MODEL_ID, MODEL_REVISION, "lora"):
+        raise ValueError("La provenance de l’export ne correspond pas au LoRA Qwen BF16 du projet.")
     for filename, size in manifest["files"].items():
+        if "/" in filename or "\\" in filename or filename in {".", ".."} or type(size) is not int or size <= 0:
+            raise ValueError(f"Entrée invalide dans le manifeste ({filename}).")
         path = directory / filename
-        if not path.is_file() or path.stat().st_size != size:
+        try:
+            actual_size = path.stat().st_size
+        except FileNotFoundError:
+            raise ValueError(f"Artefact manquant dans {directory} ({filename}).") from None
+        if actual_size != size or not path.is_file():
             raise ValueError(f"Artefact manquant ou incomplet dans {directory} ({filename}).")
 
     config = _read_json(directory / "config.json")
@@ -219,6 +241,26 @@ def inspect_final_model(model_dir: str | Path = FINAL_MODEL_DIR) -> dict:
                 or {weights.get_slice(name).get_dtype() for name in names} != {"BF16"}):
             raise ValueError("Les tenseurs doivent être des poids Qwen fusionnés en BF16.")
     return manifest
+
+
+def prepare_final_model(model_dir: str | Path = FINAL_MODEL_DIR, *, build_if_missing: bool = False) -> dict:
+    """Réutilise un export valide, ou le construit si le répertoire final est absent."""
+    directory = Path(model_dir)
+    try:
+        try:
+            directory.stat()
+        except FileNotFoundError:
+            if build_if_missing:
+                return export_final_model(directory)
+            raise FileNotFoundError(
+                f"Export absent dans {directory}. Transférez-le ou lancez scripts/prepare_final_model.sh."
+            ) from None
+        return inspect_final_model(directory)
+    except PermissionError as error:
+        raise PermissionError(
+            f"Accès refusé à {error.filename or directory}. Vérifiez les droits de lecture de l’export "
+            "et les droits d’écriture de son dossier parent si une fusion est nécessaire."
+        ) from error
 
 
 def export_final_model(
@@ -330,56 +372,46 @@ def export_final_model(
     return manifest
 
 
-def verify_final_vllm(model_dir: str | Path = FINAL_MODEL_DIR) -> dict:
-    """Teste le chargement natif vLLM et le chat sur le GPU du serveur cible."""
-    import torch
-
-    if sys.platform != "linux" or not torch.cuda.is_available():
-        raise RuntimeError("Le test vLLM du projet nécessite Linux et un GPU CUDA.")
-
-    from vllm import LLM, SamplingParams, __version__
-
-    directory = Path(model_dir).resolve()
-    manifest = inspect_final_model(directory)
-    request = manifest["request"]
-    engine = LLM(
-        model=str(directory), dtype=manifest["precision"], load_format=manifest["format"],
-        max_model_len=manifest["vllm"]["max_model_len"],
-    )
-    params = SamplingParams(
-        temperature=request["temperature"], stop_token_ids=request["stop_token_ids"], max_tokens=16,
-    )
-    result = engine.chat(request["messages"], sampling_params=params, use_tqdm=False)[0]
-    response = result.outputs[0].text.strip()
-    if not response or result.prompt_token_ids != manifest["verification"]["prompt_token_ids"]:
-        raise RuntimeError("Le test vLLM n’a pas reproduit le prompt ou n’a produit aucun texte.")
-    report = {"backend": "vllm", "version": __version__, "gpu": torch.cuda.get_device_name(0), "response": response}
-    _write_json(directory / "vllm_smoke.json", report)
-    return report
-
-
 class VLLMClient:
     """Client texte de l’API OpenAI-compatible avec les réglages du modèle final."""
 
     def __init__(
         self, base_url: str, *, model_dir: str | Path = FINAL_MODEL_DIR,
         model_name: str | None = None, api_key: str | None = None, timeout: float = 120,
+        max_tokens: int | None = None, temperature: float | None = None,
     ) -> None:
         url = urlsplit(base_url.rstrip("/"))
         if url.scheme not in {"http", "https"} or not url.hostname or url.query or url.fragment:
             raise ValueError("Indiquez l’URL HTTP du serveur, éventuellement terminée par /v1.")
-        if timeout <= 0:
+        if not isfinite(timeout) or timeout <= 0:
             raise ValueError("Le délai des requêtes doit être positif.")
         self.base_url = url.geturl() if url.path.endswith("/v1") else f"{url.geturl()}/v1"
         self.timeout = timeout
         request = _read_json(Path(model_dir) / "request.json")
         self.model = model_name or request["model"]
         self.system_message = next(message for message in request["messages"] if message["role"] == "system")
-        self.max_tokens = request["max_tokens"]
-        self.temperature = request["temperature"]
+        self.max_tokens = request["max_tokens"] if max_tokens is None else max_tokens
+        self.temperature = request["temperature"] if temperature is None else temperature
+        if type(self.max_tokens) is not int or self.max_tokens < 1:
+            raise ValueError("max_tokens doit être un entier strictement positif.")
+        if type(self.temperature) not in (int, float) or not 0 <= self.temperature <= 2:
+            raise ValueError("temperature doit être comprise entre 0 et 2.")
         self.stop_token_ids = request["stop_token_ids"]
         key = os.environ.get("VLLM_API_KEY") if api_key is None else api_key
         self._headers = {"Authorization": f"Bearer {key}"} if key else {}
+
+    @classmethod
+    def from_config(cls, config: Mapping, *, model_dir: str | Path = FINAL_MODEL_DIR) -> "VLLMClient":
+        return cls(vllm_base_url(config), model_dir=model_dir, model_name=config["served-model-name"],
+                   timeout=config["request-timeout"], max_tokens=config["max-tokens"],
+                   temperature=config["temperature"])
+
+    def health(self, *, timeout: float | None = None) -> None:
+        import requests
+
+        response = requests.get(self.base_url.removesuffix("/v1") + "/health", headers=self._headers,
+                                timeout=self.timeout if timeout is None else timeout)
+        response.raise_for_status()
 
     def models(self, *, timeout: float | None = None) -> list[str]:
         import requests
@@ -400,6 +432,15 @@ class VLLMClient:
                                  headers=self._headers, timeout=self.timeout)
         response.raise_for_status()
         return response.json()
+
+    def stream_chat(self, instruction: str, *, history: Sequence[Mapping[str, str]] = (),
+                    max_tokens: int | None = None) -> Iterator[str]:
+        """Itère sur les fragments de texte et referme la réponse à la fin du flux."""
+        payload = self._chat_payload(instruction, history=history, max_tokens=max_tokens)
+        for event in self._stream_events(payload):
+            for choice in event.get("choices", []):
+                if content := (choice.get("delta") or {}).get("content"):
+                    yield content
 
     def _chat_payload(
         self, instruction: str, *, history: Sequence[Mapping[str, str]] = (), max_tokens: int | None = None,
@@ -422,46 +463,57 @@ class VLLMClient:
             "stream": False,
         }
 
-    def measure_chat(self, instruction: str, *, max_tokens: int, started: float | None = None) -> TimedGeneration:
-        """Mesure le premier token SSE et lit le total généré dans l’usage de vLLM."""
+    def _stream_events(self, payload: dict) -> Iterator[dict]:
         import requests
 
-        started = perf_counter() if started is None else started
-        payload = self._chat_payload(instruction, max_tokens=max_tokens)
-        payload.update(stream=True, stream_options={"include_usage": True}, return_token_ids=True)
-        first = usage = prompt_ids = finished = None
-        with requests.post(f"{self.base_url}/chat/completions", json=payload, headers=self._headers,
+        with requests.post(f"{self.base_url}/chat/completions", json={**payload, "stream": True}, headers=self._headers,
                            timeout=self.timeout, stream=True) as response:
             response.raise_for_status()
-            for line in response.iter_lines(chunk_size=None):
+            # urllib3 preserves the server's chunk boundaries with amt=None.
+            chunk_size = None if response.raw.chunked else 1
+            for line in response.iter_lines(chunk_size=chunk_size):
                 if not line.startswith(b"data:"):
                     continue
-                timestamp = perf_counter()
                 data = line[5:].strip()
                 if data == b"[DONE]":
-                    finished = timestamp
-                    break
+                    return
                 event = json.loads(data)
                 if "error" in event:
                     raise RuntimeError(f"Le flux vLLM a signalé une erreur ({event['error']}).")
-                if event.get("prompt_token_ids") is not None:
-                    prompt_ids = tuple(event["prompt_token_ids"])
-                if first is None and any(choice.get("token_ids") for choice in event.get("choices", [])):
-                    first = timestamp
-                if event.get("usage") is not None:
-                    usage = event["usage"]
-        if first is None or usage is None or not prompt_ids or finished is None:
+                yield event
+        raise RuntimeError("Flux vLLM incomplet. Le marqueur de fin est absent.")
+
+    def measure_chat(self, instruction: str, *, max_tokens: int, started: float | None = None) -> TimedGeneration:
+        """Mesure les événements de tokens SSE et lit le total déclaré par vLLM."""
+        started = perf_counter() if started is None else started
+        payload = self._chat_payload(instruction, max_tokens=max_tokens)
+        payload.update(stream_options={"include_usage": True}, return_token_ids=True)
+        first = last = usage = prompt_ids = None
+        streamed_tokens = 0
+        for event in self._stream_events(payload):
+            timestamp = perf_counter()
+            if event.get("prompt_token_ids") is not None:
+                prompt_ids = tuple(event["prompt_token_ids"])
+            count = sum(len(choice.get("token_ids") or []) for choice in event.get("choices", []))
+            if count:
+                streamed_tokens += count
+                first = timestamp if first is None else first
+                last = timestamp
+            if event.get("usage") is not None:
+                usage = event["usage"]
+        finished = perf_counter()
+        if first is None or usage is None or not prompt_ids:
             raise RuntimeError("Flux vLLM incomplet. Le TTFT exige les IDs de tokens et le décompte final.")
         generated = usage["completion_tokens"]
-        if not 1 <= generated <= max_tokens or usage["prompt_tokens"] != len(prompt_ids):
+        if not 1 <= generated <= max_tokens or generated != streamed_tokens or usage["prompt_tokens"] != len(prompt_ids):
             raise RuntimeError("Le décompte de tokens renvoyé par vLLM est incohérent.")
-        return TimedGeneration(prompt_ids, generated, first - started, finished - started)
+        return TimedGeneration(prompt_ids, generated, first - started, finished - started, last - started)
 
 
 def measure_transformers_batch(
     instructions: Sequence[str], model: "PreTrainedModel", tokenizer: "PreTrainedTokenizerBase",
     *, system_message: Mapping[str, str], stop_tokens: Sequence[int], max_tokens: int,
-    started: float | None = None,
+    started: float | None = None, temperature: float = 0.0,
 ) -> list[TimedGeneration]:
     """Mesure un lot fixe via les callbacks de tokens, sans attendre le décodage de mots."""
     import torch
@@ -490,9 +542,11 @@ def measure_transformers_batch(
         def end(self):
             pass
 
+    sampling = {"do_sample": True, "temperature": temperature, "top_k": 0, "top_p": 1.0} if temperature else {}
     options = GenerationConfig(
-        max_new_tokens=max_tokens, do_sample=False, use_cache=True, bos_token_id=model.generation_config.bos_token_id,
+        max_new_tokens=max_tokens, use_cache=True, bos_token_id=model.generation_config.bos_token_id,
         eos_token_id=list(stop_tokens), pad_token_id=tokenizer.pad_token_id,
+        **sampling,
     )
     with torch.inference_mode():
         sequences = model.generate(**inputs.to(model.device), generation_config=options, streamer=Clock())
@@ -504,13 +558,16 @@ def measure_transformers_batch(
         length = next((i for i, token in enumerate(generated, start=1) if token in stop_tokens), len(generated))
         if not 1 <= length <= min(max_tokens, len(times)):
             raise RuntimeError("Le nombre de tokens Transformers ne correspond pas aux événements du flux.")
-        results.append(TimedGeneration(prompt, length, times[0] - started, times[length - 1] - started))
+        last = times[length - 1] - started
+        results.append(TimedGeneration(prompt, length, times[0] - started, last, last))
     return results
 
 
-def vllm_environment() -> dict:
+def vllm_environment(*, probe: bool = False) -> dict:
     """Décrit le noyau et la disponibilité du profil CUDA BF16 du projet."""
+    from importlib import import_module
     from importlib.metadata import PackageNotFoundError, version
+    from platform import machine
 
     import torch
 
@@ -519,13 +576,75 @@ def vllm_environment() -> dict:
     except PackageNotFoundError:
         vllm_version = None
     cuda = torch.cuda.is_available()
+    props = torch.cuda.get_device_properties(0) if cuda else None
     bf16 = cuda and torch.cuda.is_bf16_supported(including_emulation=False)
+    platform_supported = sys.platform == "linux" and machine().lower() in {"x86_64", "amd64"}
+    free, total = torch.cuda.mem_get_info(0) if cuda else (None, None)
+    uuid = getattr(props, "uuid", None)
+    if probe and platform_supported and vllm_version and bf16:
+        import_module("vllm._C_stable_libtorch")
+        tensor = torch.ones((16, 16), dtype=torch.bfloat16, device="cuda:0")
+        if (tensor @ tensor)[0, 0].item() != 16:
+            raise RuntimeError("Le calcul de contrôle CUDA BF16 a produit un résultat inattendu.")
     return {
         "python": sys.executable, "plateforme": sys.platform, "vllm": vllm_version, "torch": torch.__version__,
-        "cuda": torch.version.cuda, "gpu": torch.cuda.get_device_name(0) if cuda else None,
-        "gpu_memory_gib": round(torch.cuda.get_device_properties(0).total_memory / 2**30, 2) if cuda else None,
-        "bf16_natif": bf16, "can_serve": sys.platform == "linux" and vllm_version is not None and bf16,
+        "cuda": torch.version.cuda, "gpu": props.name if props else None,
+        "gpu_uuid": str(uuid) if uuid else None,
+        "compute_capability": [props.major, props.minor] if props else None,
+        "gpu_memory_gib": round(total / 2**30, 2) if total else None,
+        "gpu_free_bytes": free, "gpu_total_bytes": total, "visible_devices": torch.cuda.device_count(),
+        "bf16_natif": bf16, "can_serve": platform_supported and vllm_version is not None and bf16,
     }
+
+
+def load_vllm_config(config_path: str | Path = VLLM_CONFIG_PATH) -> dict:
+    """Charge les paramètres du moteur et les délais du client du projet."""
+    from yaml import safe_load
+
+    defaults = {
+        "host": "127.0.0.1", "port": 8000, "served-model-name": FINAL_MODEL_NAME,
+        "dtype": "bfloat16", "load-format": "safetensors", "max-model-len": VLLM_MAX_MODEL_LEN,
+        "gpu-memory-utilization": 0.80, "max-num-seqs": 8, "max-num-batched-tokens": 4096,
+        "enable-prefix-caching": True, "enable-chunked-prefill": True,
+        "temperature": 0.0, "max-tokens": 96, "startup-timeout": 300.0, "request-timeout": 120.0,
+    }
+    values = safe_load(Path(config_path).read_text(encoding="utf-8"))
+    if not isinstance(values, dict) or values.keys() - defaults.keys():
+        raise ValueError("Configuration vLLM invalide. Utilisez les paramètres de configs/vllm/serve.yaml.")
+    config = {**defaults, **values}
+    host = config["host"]
+    try:
+        loopback = isinstance(host, str) and (host == "localhost" or ip_address(host).is_loopback)
+    except ValueError:
+        loopback = False
+    if not loopback:
+        raise ValueError("Le serveur vLLM du projet doit écouter sur une adresse loopback.")
+    for key in ("port", "max-model-len", "max-num-seqs", "max-num-batched-tokens", "max-tokens"):
+        if type(config[key]) is not int or config[key] < 1:
+            raise ValueError(f"{key} doit être un entier strictement positif.")
+    if config["port"] > 65535 or config["max-tokens"] >= config["max-model-len"]:
+        raise ValueError("Le port doit être valide et max-tokens inférieur à max-model-len.")
+    for key, minimum, maximum in (
+        ("gpu-memory-utilization", 0, 1), ("temperature", 0, 2),
+        ("startup-timeout", 0, float("inf")), ("request-timeout", 0, float("inf")),
+    ):
+        value = config[key]
+        if (type(value) not in (int, float) or not isfinite(value) or not minimum <= value <= maximum
+                or value == 0 and key != "temperature"):
+            raise ValueError(f"Valeur invalide pour {key}.")
+    for key in ("enable-prefix-caching", "enable-chunked-prefill"):
+        if type(config[key]) is not bool:
+            raise ValueError(f"{key} doit être un booléen.")
+    minimum_budget = config["max-num-seqs"] if config["enable-chunked-prefill"] else max(
+        config["max-num-seqs"], config["max-model-len"],
+    )
+    if config["max-num-batched-tokens"] < minimum_budget:
+        raise ValueError(f"max-num-batched-tokens doit être au moins égal à {minimum_budget}.")
+    if config["dtype"] != "bfloat16" or config["load-format"] != "safetensors":
+        raise ValueError("Cet export requiert dtype=bfloat16 et load-format=safetensors.")
+    if not isinstance(config["served-model-name"], str) or not config["served-model-name"].strip():
+        raise ValueError("served-model-name doit contenir le nom du modèle servi.")
+    return config
 
 
 def vllm_base_url(config: Mapping) -> str:
@@ -547,57 +666,91 @@ def _assert_vllm_port_available(base_url: str) -> None:
 
 def stop_vllm_server(process: subprocess.Popen) -> None:
     """Arrête le serveur lancé par ce module et ses processus GPU."""
+    import atexit
     from signal import SIGKILL, SIGTERM
 
-    if process.poll() is not None:
-        return
     try:
-        os.killpg(process.pid, SIGTERM)
-        process.wait(timeout=10)
-    except subprocess.TimeoutExpired:
+        if process.poll() is not None:
+            return
         try:
-            os.killpg(process.pid, SIGKILL)
+            os.killpg(process.pid, SIGTERM)
         except ProcessLookupError:
             pass
-        process.wait()
-    except ProcessLookupError:
-        process.wait()
+        try:
+            process.wait(timeout=15)
+        except subprocess.TimeoutExpired:
+            try:
+                os.killpg(process.pid, SIGKILL)
+            except ProcessLookupError:
+                pass
+            process.wait(timeout=10)
+    finally:
+        if callback := getattr(process, "shutdown_callback", None):
+            atexit.unregister(callback)
 
 
 def start_vllm_server(
     model_dir: str | Path = FINAL_MODEL_DIR, *, config_path: str | Path = VLLM_CONFIG_PATH,
-    log_path: str | Path = VLLM_LOG_PATH, startup_timeout: float = 300,
+    log_path: str | Path = VLLM_LOG_PATH, startup_timeout: float | None = None,
 ) -> subprocess.Popen:
     """Démarre vLLM et attend que le modèle soit annoncé par /v1/models."""
     import atexit
 
     import requests
-    from yaml import safe_load
-
-    if not vllm_environment()["can_serve"]:
+    environment = vllm_environment()
+    if not environment["can_serve"]:
         raise RuntimeError("Installez le profil vLLM verrouillé sur Linux avec un GPU CUDA compatible BF16.")
-    if startup_timeout <= 0:
+    config = load_vllm_config(config_path)
+    startup_timeout = config["startup-timeout"] if startup_timeout is None else startup_timeout
+    if not isfinite(startup_timeout) or startup_timeout <= 0:
         raise ValueError("Le délai de démarrage doit être positif.")
     directory = Path(model_dir).resolve()
-    inspect_final_model(directory)
-    config_path = Path(config_path).resolve()
-    config = safe_load(config_path.read_text(encoding="utf-8"))
+    manifest = prepare_final_model(directory)
+    prompt_width = len(manifest["verification"]["prompt_token_ids"])
+    if prompt_width + config["max-tokens"] > config["max-model-len"]:
+        raise ValueError("max-model-len ne permet pas de traiter le prompt de vérification avec ce max-tokens.")
+    budget = int(environment["gpu_total_bytes"] * config["gpu-memory-utilization"])
+    if not manifest["files"]["model.safetensors"] < budget <= environment["gpu_free_bytes"]:
+        raise RuntimeError(
+            f"Budget vLLM {budget / 2**30:.2f} Gio, VRAM libre {environment['gpu_free_bytes'] / 2**30:.2f} Gio. "
+            "Libérez le GPU ou adaptez gpu-memory-utilization, en gardant de la place pour le modèle et le cache KV."
+        )
     base_url = vllm_base_url(config)
     _assert_vllm_port_available(base_url)
 
-    client = VLLMClient(base_url, model_dir=directory, model_name=config["served-model-name"])
+    client = VLLMClient.from_config(config, model_dir=directory)
     log = Path(log_path).resolve()
     log.parent.mkdir(parents=True, exist_ok=True)
-    command = [sys.executable, "-m", "vllm.entrypoints.cli.main", "serve", str(directory), "--config", str(config_path)]
-    with log.open("wb") as stream:
-        process = subprocess.Popen(command, stdout=stream, stderr=subprocess.STDOUT, start_new_session=True)
+    command = [sys.executable, "-m", "vllm.entrypoints.cli.main", "serve", str(directory),
+               "--tokenizer-mode", "hf", "--generation-config", "vllm", "--override-generation-config",
+               json.dumps({"temperature": config["temperature"], "max_new_tokens": config["max-tokens"]})]
+    for key in ("host", "port", "served-model-name", "dtype", "load-format", "max-model-len",
+                "gpu-memory-utilization", "max-num-seqs", "max-num-batched-tokens"):
+        command.extend([f"--{key}", str(config[key])])
+    for feature in ("prefix-caching", "chunked-prefill"):
+        state = "enable" if config[f"enable-{feature}"] else "disable"
+        command.append(f"--{state}-{feature}")
+    with log.open("ab") as stream:
+        process = subprocess.Popen(
+            command, stdout=stream, stderr=subprocess.STDOUT, start_new_session=True,
+            env={**os.environ, "VLLM_USE_RUST_FRONTEND": "0"},
+        )
 
     deadline = monotonic() + startup_timeout
+
+    def shutdown() -> None:
+        stop_vllm_server(process)
+
+    process.shutdown_callback = shutdown
     try:
         while (remaining := deadline - monotonic()) > 0:
             if process.poll() is not None:
                 raise RuntimeError(f"vLLM s’est arrêté avec le code {process.returncode}. Journal disponible dans {log}.")
             try:
+                client.health(timeout=min(remaining, 2))
+                remaining = deadline - monotonic()
+                if remaining <= 0:
+                    break
                 loaded = client.models(timeout=min(remaining, 2))
             except (requests.ConnectionError, requests.Timeout):
                 pass
@@ -607,7 +760,7 @@ def start_vllm_server(
             else:
                 if client.model not in loaded:
                     raise RuntimeError(f"L’API vLLM annonce {loaded} au lieu du modèle attendu {client.model}.")
-                atexit.register(stop_vllm_server, process)
+                atexit.register(shutdown)
                 return process
             sleep(min(1, max(0, deadline - monotonic())))
         raise TimeoutError(f"Le modèle n’est pas prêt dans le délai imparti. Journal disponible dans {log}.")
@@ -616,21 +769,133 @@ def start_vllm_server(
         raise
 
 
+def answer_text(response: Mapping) -> str:
+    text = response["choices"][0]["message"]["content"]
+    if not isinstance(text, str) or not text.strip():
+        raise RuntimeError("L’API n’a renvoyé aucun texte.")
+    return text
+
+
+def verify_final_vllm(model_dir: str | Path = FINAL_MODEL_DIR, *,
+                      config_path: str | Path = VLLM_CONFIG_PATH, log_path: str | Path = VLLM_LOG_PATH,
+                      save_report: bool = True) -> dict:
+    """Valide un serveur réel, la génération, le streaming et les requêtes concurrentes."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    import requests
+
+    config = load_vllm_config(config_path)
+    manifest = prepare_final_model(model_dir)
+    client = VLLMClient.from_config(config, model_dir=model_dir)
+    limit = min(32, client.max_tokens)
+    process = start_vllm_server(model_dir, config_path=config_path, log_path=log_path)
+    auth_required = bool(os.environ.get("VLLM_API_KEY"))
+    try:
+        client.health()
+        models = client.models()
+        if auth_required:
+            anonymous = VLLMClient(client.base_url, model_dir=model_dir, api_key="", timeout=client.timeout)
+            try:
+                anonymous.models()
+            except requests.HTTPError as error:
+                if error.response.status_code != 401:
+                    raise
+            else:
+                raise RuntimeError("Le serveur a accepté une requête sans clé sur /v1/models.")
+        first = answer_text(client.chat(_SMOKE_PROMPT, max_tokens=limit))
+        history = [{"role": "user", "content": _SMOKE_PROMPT}, {"role": "assistant", "content": first}]
+        followup = "".join(client.stream_chat("Can I check without signing in?", history=history, max_tokens=limit))
+        if not followup.strip():
+            raise RuntimeError("Le deuxième tour n’a produit aucun texte en streaming.")
+        prompt_ids = client.measure_chat(_SMOKE_PROMPT, max_tokens=limit).prompt_token_ids
+        if list(prompt_ids) != manifest["verification"]["prompt_token_ids"]:
+            raise RuntimeError("Le serveur vLLM ne reproduit pas les tokens du prompt de l’export.")
+        prompts = ["Where can I find my invoice?", "How can I return a damaged item?",
+                   "Where can I check the status of my refund?", "How do I reset my password?"]
+        with ThreadPoolExecutor(max_workers=len(prompts)) as pool:
+            answers = list(pool.map(lambda prompt: answer_text(client.chat(prompt, max_tokens=limit)), prompts))
+    finally:
+        stop_vllm_server(process)
+    _assert_vllm_port_available(client.base_url)
+    environment = vllm_environment()
+    now = datetime.now(timezone.utc)
+    report = {
+        "backend": "vllm", "version": environment["vllm"], "gpu": environment["gpu"], "models": models,
+        "health": "ok", "response": first, "streamed_followup": followup,
+        "concurrent_responses": answers, "auth_required": auth_required, "server_stopped": process.poll() is not None,
+        "checked_at_utc": now.isoformat(),
+    }
+    if save_report:
+        path = Path(model_dir) / "vllm_smoke.json"
+        try:
+            output = path.open("x", encoding="utf-8")
+        except FileExistsError:
+            path = path.with_name(f"vllm_smoke-{now.strftime('%Y%m%dT%H%M%S%fZ')}.json")
+            output = path.open("x", encoding="utf-8")
+        with output:
+            report["report_path"] = str(path)
+            json.dump(report, output, ensure_ascii=False, indent=2)
+            output.write("\n")
+    return report
+
+
 def main() -> None:
     import argparse
+    import signal
 
     parser = argparse.ArgumentParser(description="Préparer et interroger le modèle LoRA final")
-    parser.add_argument("action", choices=("export-final", "inspect-final", "check-vllm", "chat"))
+    parser.add_argument("action", choices=("export-final", "inspect-final", "prepare-final", "check-vllm",
+                                           "environment", "serve", "chat"))
     parser.add_argument("--model-dir", type=Path, default=FINAL_MODEL_DIR)
-    parser.add_argument("--base-url", default="http://127.0.0.1:8000/v1")
+    parser.add_argument("--config", type=Path, default=VLLM_CONFIG_PATH)
+    parser.add_argument("--log-path", type=Path, default=VLLM_LOG_PATH)
+    parser.add_argument("--base-url")
     parser.add_argument("--prompt", default=_SMOKE_PROMPT)
+    parser.add_argument("--stream", action="store_true")
+    parser.add_argument("--save-smoke-report", action=argparse.BooleanOptionalAction, default=True)
     args = parser.parse_args()
-    actions = {"export-final": export_final_model, "inspect-final": inspect_final_model, "check-vllm": verify_final_vllm}
-    if args.action == "chat":
-        result = VLLMClient(args.base_url, model_dir=args.model_dir).chat(args.prompt)
-    else:
-        result = actions[args.action](args.model_dir)
-    print(json.dumps(result, ensure_ascii=False, indent=2))
+
+    def interrupt(*_) -> None:
+        raise KeyboardInterrupt
+
+    signal.signal(signal.SIGTERM, interrupt)
+    try:
+        if args.action == "serve":
+            config = load_vllm_config(args.config)
+            process = start_vllm_server(args.model_dir, config_path=args.config, log_path=args.log_path)
+            try:
+                print(f"API disponible sur {vllm_base_url(config)}. Journal {args.log_path}", flush=True)
+                if exit_code := process.wait():
+                    raise RuntimeError(f"vLLM a quitté avec le code {exit_code}. Consultez {args.log_path}.")
+            finally:
+                stop_vllm_server(process)
+            return
+        actions = {
+            "export-final": lambda: export_final_model(args.model_dir),
+            "inspect-final": lambda: prepare_final_model(args.model_dir),
+            "prepare-final": lambda: prepare_final_model(args.model_dir, build_if_missing=True),
+            "check-vllm": lambda: verify_final_vllm(args.model_dir, config_path=args.config, log_path=args.log_path,
+                                                   save_report=args.save_smoke_report),
+            "environment": lambda: vllm_environment(probe=True),
+        }
+        if args.action == "chat":
+            client = (VLLMClient(args.base_url, model_dir=args.model_dir) if args.base_url
+                      else VLLMClient.from_config(load_vllm_config(args.config), model_dir=args.model_dir))
+            if args.stream:
+                for fragment in client.stream_chat(args.prompt):
+                    print(fragment, end="", flush=True)
+                print()
+                return
+            result = client.chat(args.prompt)
+        else:
+            result = actions[args.action]()
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        if args.action == "environment" and not result["can_serve"]:
+            parser.exit(1, "L’environnement ne peut pas servir le profil vLLM BF16.\n")
+    except KeyboardInterrupt:
+        return
+    except (OSError, ValueError, RuntimeError) as error:
+        parser.exit(1, f"{error}\n")
 
 
 if __name__ == "__main__":

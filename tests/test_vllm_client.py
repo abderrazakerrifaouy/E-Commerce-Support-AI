@@ -31,7 +31,9 @@ def api(tmp_path):
             self.wfile.write(body)
 
         def do_GET(self):
-            if self.path == "/v1/models" and self.headers.get("Authorization") == "Bearer test-key":
+            if self.path == "/health":
+                self.write_json(200, {})
+            elif self.path == "/v1/models" and self.headers.get("Authorization") == "Bearer test-key":
                 self.write_json(200, {"data": [{"id": request["model"]}]})
             else:
                 self.write_json(401, {"error": {"message": "Unauthorized"}})
@@ -41,6 +43,14 @@ def api(tmp_path):
                 self.write_json(401, {"error": {"message": "Unauthorized"}})
                 return
             seen.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+            if seen[-1]["stream"]:
+                body = b'data: {"choices":[{"delta":{"content":"Follow up"}}]}\n\ndata: [DONE]\n\n'
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
             self.write_json(200, {
                 "object": "chat.completion", "model": request["model"],
                 "choices": [{"message": {"role": "assistant", "content": "Check your order history."},
@@ -76,6 +86,20 @@ def test_vllm_client_uses_openai_chat_contract(api, monkeypatch):
     }]
 
 
+def test_vllm_client_streams_with_history_and_reports_timeouts(api, monkeypatch):
+    url, model_dir, seen = api
+    client = inference.VLLMClient(url, model_dir=model_dir, api_key="test-key", timeout=3)
+    client.health()
+    history = [{"role": "user", "content": "Track my order."}, {"role": "assistant", "content": "Check online."}]
+    assert list(client.stream_chat("Where?", history=history, max_tokens=8)) == ["Follow up"]
+    assert seen[-1]["messages"][1:-1] == history and seen[-1]["stream"] is True
+    get = Mock(side_effect=requests.Timeout)
+    monkeypatch.setattr(requests, "get", get)
+    with pytest.raises(requests.Timeout):
+        client.health(timeout=1)
+    assert get.call_args.kwargs["timeout"] == 1
+
+
 def test_vllm_client_surfaces_http_errors_and_checks_generation_budget(api):
     url, model_dir, seen = api
     client = inference.VLLMClient(f"{url}/v1/", model_dir=model_dir, api_key="incorrect")
@@ -108,8 +132,7 @@ def test_vllm_start_refuses_to_reuse_an_occupied_port(api, monkeypatch):
     url, model_dir, _ = api
     config_path = model_dir / "serve.yaml"
     config_path.write_text(f"host: 127.0.0.1\nport: {url.rsplit(':', 1)[1]}\n", encoding="utf-8")
-    monkeypatch.setattr(inference, "vllm_environment", lambda: {"can_serve": True})
-    monkeypatch.setattr(inference, "inspect_final_model", lambda directory: {})
+    _mock_vllm_artifacts(monkeypatch)
     with pytest.raises(RuntimeError, match="déjà utilisé"):
         inference.start_vllm_server(model_dir, config_path=config_path)
 
@@ -126,10 +149,10 @@ def test_vllm_start_waits_for_model_and_cleans_up_on_mismatch(api, monkeypatch, 
     models = Mock(side_effect=[requests.ConnectionError(), loaded_models])
     stop = Mock()
     register = Mock()
-    monkeypatch.setattr(inference, "vllm_environment", lambda: {"can_serve": True})
-    monkeypatch.setattr(inference, "inspect_final_model", lambda directory: {})
+    _mock_vllm_artifacts(monkeypatch)
     monkeypatch.setattr(socket, "create_connection", Mock(side_effect=ConnectionRefusedError))
     monkeypatch.setattr(inference.subprocess, "Popen", spawn)
+    monkeypatch.setattr(inference.VLLMClient, "health", Mock())
     monkeypatch.setattr(inference.VLLMClient, "models", models)
     monkeypatch.setattr(inference, "sleep", lambda seconds: None)
     monkeypatch.setattr(inference, "stop_vllm_server", stop)
@@ -137,7 +160,7 @@ def test_vllm_start_waits_for_model_and_cleans_up_on_mismatch(api, monkeypatch, 
 
     if loaded_models == ["e-commerce-support"]:
         assert inference.start_vllm_server(model_dir, config_path=config_path, log_path=log_path) is process
-        register.assert_called_once_with(stop, process)
+        register.assert_called_once_with(process.shutdown_callback)
         stop.assert_not_called()
     else:
         with pytest.raises(RuntimeError, match="unexpected-model"):
@@ -146,8 +169,50 @@ def test_vllm_start_waits_for_model_and_cleans_up_on_mismatch(api, monkeypatch, 
         register.assert_not_called()
 
     assert models.call_count == 2
-    assert spawn.call_args.args[0][1:] == [
-        "-m", "vllm.entrypoints.cli.main", "serve", str(model_dir.resolve()), "--config", str(config_path.resolve()),
-    ]
+    command = spawn.call_args.args[0]
+    assert command[1:5] == ["-m", "vllm.entrypoints.cli.main", "serve", str(model_dir.resolve())]
+    assert command[command.index("--port") + 1] == "8000"
+    assert "--enable-prefix-caching" in command and "--enable-chunked-prefill" in command
     assert spawn.call_args.kwargs["start_new_session"] is True
     assert log_path.is_file()
+
+
+def _mock_vllm_artifacts(monkeypatch):
+    monkeypatch.setattr(inference, "vllm_environment", lambda: {
+        "can_serve": True, "gpu_total_bytes": 24 * 2**30, "gpu_free_bytes": 23 * 2**30,
+    })
+    monkeypatch.setattr(inference, "inspect_final_model", lambda directory: {
+        "verification": {"prompt_token_ids": [1, 2]}, "files": {"model.safetensors": 3 * 2**30},
+    })
+
+
+def test_vllm_startup_timeout_stops_owned_process(api, monkeypatch):
+    _, model_dir, _ = api
+    _mock_vllm_artifacts(monkeypatch)
+    process = Mock()
+    process.poll.return_value = None
+    monkeypatch.setattr(inference, "_assert_vllm_port_available", Mock())
+    monkeypatch.setattr(inference.subprocess, "Popen", Mock(return_value=process))
+    monkeypatch.setattr(inference.VLLMClient, "health", Mock(side_effect=requests.Timeout))
+    stop = Mock()
+    monkeypatch.setattr(inference, "stop_vllm_server", stop)
+    monkeypatch.setattr(inference, "sleep", Mock())
+    monkeypatch.setattr(inference, "monotonic", Mock(side_effect=[0.0, 0.0, 1.0, 1.0]))
+    with pytest.raises(TimeoutError, match="délai"):
+        inference.start_vllm_server(model_dir, startup_timeout=1, log_path=model_dir / "server.log")
+    stop.assert_called_once_with(process)
+
+
+@pytest.mark.parametrize("settings, error", [
+    ("host: 0.0.0.0", "loopback"),
+    ("gpu-memory-utilization: -0.5", "gpu-memory-utilization"),
+    ("max-tokens: 2048", "max-tokens"),
+    ("max-num-seqs: true", "max-num-seqs"),
+    ("request-timeout: .inf", "request-timeout"),
+    ("enable-chunked-prefill: false\nmax-num-batched-tokens: 1024", "max-num-batched-tokens"),
+])
+def test_invalid_server_config_is_rejected(tmp_path, settings, error):
+    config = tmp_path / "serve.yaml"
+    config.write_text(settings, encoding="utf-8")
+    with pytest.raises(ValueError, match=error):
+        inference.load_vllm_config(config)

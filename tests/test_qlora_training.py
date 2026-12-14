@@ -252,9 +252,11 @@ def test_qlora_defaults():
     assert cfg["peft"]["quantization"]["bnb_4bit_use_double_quant"]
 
 
+@pytest.mark.gpu
 @pytest.mark.skipif(
-    platform != "linux" or not torch.cuda.is_available() or find_spec("liger_kernel") is None,
-    reason="requiert le profil Linux CUDA avec Liger",
+    platform != "linux" or not torch.cuda.is_available() or find_spec("liger_kernel") is None
+    or not torch.cuda.is_bf16_supported(including_emulation=False),
+    reason="requiert le profil Linux CUDA BF16 avec Liger",
 )
 def test_cuda_liger_parity(tiny_qlora_checkpoint, tmp_path):
     checkpoint, tokenizer = tiny_qlora_checkpoint

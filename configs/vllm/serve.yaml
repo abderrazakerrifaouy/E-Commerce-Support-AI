@@ -9,6 +9,7 @@ max-num-seqs: 8
 max-num-batched-tokens: 4096
 enable-prefix-caching: true
 enable-chunked-prefill: true
-generation-config: auto
-override-generation-config:
-  temperature: 0.0
+temperature: 0.0
+max-tokens: 96
+startup-timeout: 300
+request-timeout: 120

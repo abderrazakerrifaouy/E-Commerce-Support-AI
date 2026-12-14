@@ -1,29 +1,35 @@
-# Déploiement du modèle LoRA final
+# Déployer le modèle LoRA final
 
-L’export assemble Qwen2.5-1.5B-Instruct et le meilleur adaptateur LoRA, sélectionné à l’étape `10752` sur la loss de validation (`0,5932`). Les fichiers du modèle, son tokenizer et son gabarit de dialogue sont regroupés dans `models/final/`. Le dossier généré est exclu de Git. Transférer le dossier entier ou le reconstruire depuis les poids de `models/lora/best_adapter/`.
+L’export fusionne Qwen2.5-1.5B-Instruct et le meilleur adaptateur LoRA à l’étape 10 752 (perte de validation 0,5932). Le dossier `models/final/` contient les poids BF16 Safetensors, le tokenizer, le gabarit de chat, les configurations et une requête de génération. `deployment.json` enregistre la provenance du checkpoint, les empreintes de l’adaptateur, les tailles des fichiers et le résultat du test de rechargement et de génération avec Transformers sur CPU. [Fusion PEFT](https://huggingface.co/docs/peft/en/package_reference/peft_model#peft.PeftModel.merge_and_unload)
 
-## Construire et contrôler l’export
+## Réutiliser ou construire l’export
 
-Depuis la racine du dépôt avec l’environnement UV CPU du projet, exécuter les commandes suivantes. La fusion en BF16 est suivie d’un rechargement local et d’un essai de génération avec Transformers. Le manifeste `deployment.json` indique la révision de Qwen, le checkpoint LoRA, l’empreinte de l’adaptateur et les contrôles effectués. [Fusion d’un adaptateur PEFT](https://huggingface.co/docs/peft/en/package_reference/peft_model#peft.PeftModel.merge_and_unload) · [Modèle Qwen](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct)
+Transférez le dossier `models/final/` complet pour servir directement. Si le dossier est absent, transférez les poids de `models/lora/best_adapter/` avec sa configuration et conservez le `trainer_state.json`. Le script prépare le modèle dans un dossier temporaire et valide le rechargement avant de publier l’export. Un dossier final existant est inspecté. Une erreur de lecture signale le fichier concerné. En cas de transfert incomplet, complétez l’export ou construisez dans un nouveau dossier avec `--model-dir chemin/vers/export`.
 
-```shell
-uv run --locked --extra cpu -- python -m src.inference export-final
-uv run --locked --extra cpu -- python -m src.inference inspect-final
+```bash
+bash scripts/setup_vast.sh
+bash scripts/check_environment.sh
+bash scripts/prepare_final_model.sh
+uv run --no-sync -- python -m src.inference inspect-final
 ```
 
-## Vérifier et servir avec vLLM
+## Valider vLLM sur Linux CUDA
 
-Depuis la racine du dépôt sur Linux avec CUDA et l’environnement `configs/vllm`, lancer le test de chat. Il contrôle les tokens du prompt et la présence de texte généré, puis sauvegarde le résultat dans `models/final/vllm_smoke.json`. L’architecture `Qwen2ForCausalLM` figure dans la liste des modèles pris en charge par vLLM 0.35.0. [Modèles pris en charge](https://docs.vllm.ai/en/v0.35.0/models/supported_models/) · [Installation GPU](https://docs.vllm.ai/en/v0.35.0/getting_started/installation/gpu/)
+La commande suivante démarre un serveur vLLM, vérifie les routes `/health` et `/v1/models`, puis teste une génération, les tokens du prompt, un suivi en streaming et quatre requêtes concurrentes. Elle arrête ensuite le serveur et enregistre le rapport dans `models/final/vllm_smoke.json` ou un fichier horodaté si le rapport existe déjà. Utilisez `--no-save-smoke-report` pour un dossier de modèle en lecture seule. Si une clé est configurée, le contrôle vérifie aussi le rejet des requêtes anonymes à `/v1/models`.
 
-```shell
-uv run --project configs/vllm --locked -- python -m src.inference check-vllm
-uv run --project configs/vllm --locked -- vllm serve models/final --served-model-name e-commerce-support --dtype bfloat16 --load-format safetensors --max-model-len 2048 --host 127.0.0.1
+```bash
+uv run --project configs/vllm --no-sync -- python -m src.inference check-vllm
 ```
 
-`request.json` fournit une requête reproductible pour l’API de chat. Elle inclut le prompt système évalué, une température nulle et la limite de 96 nouveaux tokens. Le client reprend ce message système dans chaque nouvelle conversation. [Configuration du serveur vLLM](https://docs.vllm.ai/en/v0.35.0/cli/serve/)
+Pour charger `.env` hors des scripts Bash, ajoutez `--env-file .env` avant `--`. Libérez le port configuré et la carte avant ce contrôle. Pour garder le serveur actif, lancez `bash scripts/start_vllm.sh`. Le fichier [serve.yaml](../configs/vllm/serve.yaml) règle l’adresse locale, le nom du modèle, les timeouts et les limites de génération. Les logs du serveur sont dans `.cache/vllm/server.log`. [API compatible OpenAI](https://docs.vllm.ai/en/v0.35.0/serving/online_serving/openai_compatible_server/) · [Options du serveur](https://docs.vllm.ai/en/v0.35.0/cli/serve/)
 
-```shell
-curl --fail-with-body -H 'Content-Type: application/json' --data-binary @models/final/request.json http://127.0.0.1:8000/v1/chat/completions
-```
+## État des validations
 
-Les essais sans outils ont relevé une promesse d’intervention dans une annulation et l’acceptation des deux demandes hors domaine pour LoRA. La préparation du modèle conserve le prompt évalué et les résultats de ces cas figurent dans le rapport de relecture.
+| Tâche | Validation attendue |
+| --- | --- |
+| 19 | Serveur vLLM réel et réponse valide via l’API |
+| 20 | Benchmark Transformers et vLLM exécuté sur la même carte, avec rapports sauvegardés |
+| 21 | Tests CPU et GPU et parcours de bout en bout sur un serveur vLLM réel |
+| 22 | Documentation de reproduction et d’état des validations |
+
+L’export BF16 a été rechargé sur CPU. L’aperçu de comparaison sur quatre demandes et le benchmark CPU existants restent disponibles. Le test du serveur, le benchmark comparatif CUDA et les tests d’intégration GPU attendent une exécution sur Vast.ai. Le [README](../README.md) détaille les commandes, les artefacts et les limites observées.

@@ -5,12 +5,14 @@ from pathlib import Path
 from threading import Thread
 
 import torch
+import pytest
 from datasets import Dataset
 from transformers import Qwen2Config, Qwen2ForCausalLM
 
 from src import evaluation, inference, preprocessing, training
 
 
+@pytest.mark.integration
 def test_cpu_pipeline_prepares_trains_reloads_evaluates_and_serves(tmp_path, monkeypatch, chat_tokenizer, offline_bertscore):
     rows = []
     for index in range(40):
