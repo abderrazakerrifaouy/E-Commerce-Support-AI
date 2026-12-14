@@ -36,7 +36,7 @@ La prélecture Codex documente des réponses tronquées, des détails de politiq
 | `notebooks/05–07` | LoRA, QLoRA, comparaison et sélection de l’export |
 | `notebooks/08_vllm_inference.ipynb` | Contrôles, serveur, conversation, concurrence, benchmark et graphiques |
 | `src/preprocessing.py`, `src/training.py`, `src/evaluation.py` | Données, entraînement et évaluation |
-| `src/inference.py`, `src/inference_benchmark.py` | Export, client HTTP, cycle de vie vLLM et mesure des performances |
+| `src/inference.py`, `src/api.py`, `src/inference_benchmark.py` | Export, API locale Transformers, client HTTP, cycle de vie vLLM et mesure des performances |
 | `configs/`, `scripts/` | Paramètres des entraînements et du serveur, environnement vLLM et commandes Vast.ai |
 | `data/`, `models/` | Corpus, partitions, adaptateurs, rapports d’entraînement et export final |
 | `results/`, `tests/` | Prédictions, métriques, graphiques et tests |
@@ -55,6 +55,52 @@ uv run --no-sync --env-file .env -- jupyter lab
 ```
 
 Utilisez le noyau `Python 3 (ipykernel)` de `.venv` pour les notebooks CPU. L’inspection requiert `models/final/`. Pour le construire à partir des poids LoRA, remplacez `inspect-final` par `prepare-final`. Windows convient aux contrôles CPU et à l’export. Le serveur vLLM du projet s’exécute sous Linux. [Installation GPU vLLM](https://docs.vllm.ai/en/v0.35.0/getting_started/installation/gpu/)
+
+## API locale FastAPI et Transformers
+
+Depuis la racine du dépôt, avec l’export complet dans `models/final/`, lancez l’API sur CPU.
+
+```powershell
+uv sync --locked --extra cpu
+uv run --extra cpu uvicorn src.api:app --host 127.0.0.1 --port 8000
+```
+
+Chaque processus charge l’export BF16 et le tokenizer local au démarrage. Gardez un seul worker sur CPU. Une requête reçue pendant une génération obtient HTTP 429 avec un en-tête `Retry-After`. Les routes `/health` et `/v1/models` restent disponibles pendant la génération. La documentation interactive est accessible sur `http://127.0.0.1:8000/docs` et le référentiel sur `http://127.0.0.1:8000/redoc`. [Cycle de vie FastAPI](https://fastapi.tiangolo.com/advanced/events/)
+
+Pour utiliser une carte CUDA dans PowerShell, choisissez explicitement le périphérique et le profil UV GPU. Le démarrage échoue si le périphérique demandé n’est pas disponible. Le modèle est chargé en BF16 si le GPU le supporte nativement, sinon en FP16.
+
+```powershell
+$env:ECOMMERCE_API_DEVICE = 'cuda:0'
+uv run --extra gpu uvicorn src.api:app --host 127.0.0.1 --port 8000
+```
+
+### Envoyer une demande, puis un suivi en streaming
+
+```powershell
+$url = 'http://127.0.0.1:8000/v1/chat/completions'
+Invoke-RestMethod 'http://127.0.0.1:8000/health'
+$payload = @{
+    model = 'e-commerce-support'
+    messages = @(@{role = 'user'; content = 'How can I find my tracking number?' })
+    max_tokens = 32
+}
+$first = Invoke-RestMethod $url -Method Post -ContentType 'application/json' -Body ($payload | ConvertTo-Json -Depth 6)
+$first.choices[0].message.content
+
+$payload.messages += $first.choices[0].message
+$payload.messages += @{role = 'user'; content = 'Can I check without signing in?' }
+$payload.stream = $true
+$payload.stream_options = @{include_usage = $true}
+$payload | ConvertTo-Json -Depth 6 -Compress | curl.exe -N -H 'Content-Type: application/json' --data-binary '@-' $url
+```
+
+`POST /v1/chat/completions` utilise le format de chat OpenAI pour les messages texte. Envoyez l’historique complet à chaque tour et terminez par une demande `user`. L’API applique le prompt système de `models/final/request.json` et le gabarit Qwen. Si vous fournissez un message `system`, sa valeur doit correspondre au prompt de l’export. Les valeurs par défaut sont celles de l’export, avec 96 nouveaux tokens au plus et une température de 0. Le total du dialogue formaté et du budget de réponse doit tenir dans 2 048 tokens. La requête est rejetée avec HTTP 400 si elle dépasse ce budget. Le streaming utilise les événements SSE et se termine par `[DONE]` lorsque la génération réussit. [Format de chat vLLM](https://docs.vllm.ai/en/v0.35.0/serving/online_serving/openai_compatible_server/)
+
+Le prompt précise que le service ne peut ni consulter ni modifier de commandes, paiements ou comptes réels. Pour les demandes d’intervention directe reconnues en français ou en anglais, l’API indique cette limite et oriente vers les canaux officiels de la boutique. Les autres réponses sont générées par le modèle et restent soumises aux limites de fiabilité observées pendant l’évaluation.
+
+```powershell
+uv run --extra cpu python -m pytest tests/test_api.py
+```
 
 ## Vast.ai
 
@@ -93,7 +139,7 @@ uv run --no-sync -- jupyter lab --ip 127.0.0.1 --port 8888
 
 Avec un fichier `.env`, ajoutez `--env-file .env` avant `--` pour que Jupyter et son noyau héritent des réglages. Les scripts Vast.ai chargent automatiquement ce fichier lorsqu’il est présent.
 
-## API d’inférence
+## API vLLM sur Vast.ai
 
 Le profil [serve.yaml](configs/vllm/serve.yaml) règle l’adresse et le port, les délais d’attente, la génération et le budget du GPU. Par défaut, le service écoute sur `127.0.0.1:8000`, utilise BF16 et un budget de 80 % de VRAM, accepte 8 séquences actives, 4 096 tokens par itération et des sorties de 96 tokens à température 0. Le moteur vLLM gère PagedAttention et le continuous batching. Le prefix caching et le chunked prefill sont activés dans le YAML. Les logs sont ajoutés à `.cache/vllm/server.log`. Le serveur démarré au terminal s’arrête avec Ctrl+C. [Options du serveur vLLM](https://docs.vllm.ai/en/v0.35.0/cli/serve/) · [Optimisation vLLM](https://docs.vllm.ai/en/v0.35.0/configuration/optimization/)
 
@@ -146,4 +192,4 @@ Le profil `smoke` mesure 4 demandes par niveau (1 et 4) jusqu’à 16 nouveaux t
 
 Le premier rapport GPU écrit `results/metrics/inference_benchmark.json` et `inference_benchmark.csv` avec date, versions, GPU, configuration, demandes et agrégats. Les graphiques sont `inference_latency_comparison.png`, `inference_throughput_comparison.png`, `inference_ttft_comparison.png`, `inference_memory_comparison.png` et `inference_speedup.png` sous `results/plots/`. Les exécutions suivantes conservent les noms de fichiers dans `results/runs/<profil>-<horodatage>/`. Passez `--results-dir results/full` si vous souhaitez un dossier dédié dès le premier benchmark complet. Le code affiche le chemin du rapport réellement créé.
 
-Sur Windows, les deux verrous UV ont passé le contrôle. La suite a donné **84 tests réussis et 2 ignorés** faute de Linux CUDA, dont le test d’intégration vLLM. Le notebook 08 a exécuté son parcours CPU et le modèle BF16 a généré du texte après rechargement. Un nouveau diagnostic Transformers sur CPU a réussi 4 requêtes sur 4 avec écriture du JSON, du CSV et du graphique dans un dossier local séparé. Les validations GPU restantes sont détaillées dans le [guide de déploiement](models/final_model.md).
+Sur Windows, les deux verrous UV ont passé le contrôle. La suite a donné **110 tests réussis et 2 ignorés** faute de Linux CUDA, dont le test d’intégration vLLM. L’API locale a été vérifiée avec Uvicorn et le vrai modèle BF16 sur CPU. Le notebook 08 a exécuté son parcours CPU et le diagnostic d’inférence Transformers a réussi 4 requêtes sur 4. Les validations GPU restantes sont détaillées dans le [guide de déploiement](models/final_model.md).

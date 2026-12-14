@@ -13,12 +13,15 @@ from math import isfinite
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import monotonic, perf_counter, sleep
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 from urllib.parse import urlsplit
 
 if TYPE_CHECKING:
+    from threading import Event
+
     from peft import PeftModel
-    from transformers import BitsAndBytesConfig, PreTrainedModel, PreTrainedTokenizerBase
+    from transformers import BatchEncoding, BitsAndBytesConfig, PreTrainedModel, PreTrainedTokenizerBase
+    from transformers.generation.streamers import BaseStreamer
 
 
 MODEL_ID = "Qwen/Qwen2.5-1.5B-Instruct"
@@ -62,6 +65,88 @@ class TimedGeneration:
     ttft_seconds: float
     latency_seconds: float
     last_token_seconds: float | None = None
+
+
+@dataclass(frozen=True)
+class ChatGeneration:
+    text: str
+    token_ids: list[int]
+    finish_reason: Literal["stop", "length"]
+
+
+def load_final_model(
+    model_dir: str | Path = FINAL_MODEL_DIR, *, device: str = "cpu",
+) -> tuple["PreTrainedModel", "PreTrainedTokenizerBase"]:
+    """Charge le modèle fusionné et son tokenizer depuis le disque local."""
+    import torch
+    from transformers import AutoModelForCausalLM, AutoTokenizer
+
+    try:
+        target = torch.device(device)
+    except RuntimeError as error:
+        raise ValueError("Le périphérique doit être cpu, cuda ou cuda:<index>.") from error
+    if target.type not in {"cpu", "cuda"} or target.type == "cpu" and target.index is not None:
+        raise ValueError("Le périphérique doit être cpu, cuda ou cuda:<index>.")
+
+    dtype = torch.bfloat16
+    if target.type == "cuda":
+        index = target.index if target.index is not None else 0
+        if not torch.cuda.is_available() or index >= torch.cuda.device_count():
+            raise RuntimeError(f"CUDA demandé ({target}) mais indisponible dans cet environnement PyTorch.")
+        target = torch.device("cuda", index)
+        with torch.cuda.device(target):
+            if not torch.cuda.is_bf16_supported(including_emulation=False):
+                dtype = torch.float16
+
+    tokenizer = AutoTokenizer.from_pretrained(model_dir, local_files_only=True, fix_mistral_regex=False)
+    model = AutoModelForCausalLM.from_pretrained(
+        model_dir, local_files_only=True, dtype=dtype, device_map={"": str(target)}, use_safetensors=True,
+    ).eval()
+    return model, tokenizer
+
+
+def encode_chat(
+    tokenizer: "PreTrainedTokenizerBase", messages: Sequence[Mapping[str, str]], *, context_limit: int,
+) -> "BatchEncoding":
+    """Encode le dialogue Qwen, avec un token sentinelle pour détecter un contexte trop long."""
+    if any(token in message["content"] for message in messages for token in tokenizer.all_special_tokens):
+        raise ValueError("Un message contient un token de contrôle du gabarit Qwen.")
+    return tokenizer.apply_chat_template(
+        list(messages), add_generation_prompt=True, tokenize=True, return_dict=True, return_tensors="pt",
+        truncation=True, max_length=context_limit + 1,
+    )
+
+
+def generate_chat(
+    model: "PreTrainedModel", tokenizer: "PreTrainedTokenizerBase", inputs: "BatchEncoding", *,
+    max_tokens: int, temperature: float, stop_token_ids: Sequence[int],
+    streamer: "BaseStreamer | None" = None, cancelled: "Event | None" = None,
+) -> ChatGeneration:
+    """Génère la suite d’une conversation déjà tokenisée."""
+    import torch
+    from transformers import GenerationConfig, StoppingCriteria
+
+    class CancelOnDisconnect(StoppingCriteria):
+        def __call__(self, input_ids, scores, **kwargs):
+            return cancelled.is_set()
+
+    prompt_length = inputs["input_ids"].shape[-1]
+    options = GenerationConfig(
+        max_new_tokens=max_tokens, do_sample=temperature > 0, use_cache=True,
+        eos_token_id=list(stop_token_ids), pad_token_id=tokenizer.pad_token_id,
+        bos_token_id=model.generation_config.bos_token_id,
+        **({"temperature": temperature, "top_k": 0} if temperature > 0 else {}),
+    )
+    with torch.inference_mode():
+        sequences = model.generate(
+            **inputs.to(model.device), generation_config=options, streamer=streamer,
+            stopping_criteria=[CancelOnDisconnect()] if cancelled is not None else None,
+        )
+    completion_ids = sequences[0, prompt_length:].tolist()
+    stopped = bool(completion_ids) and completion_ids[-1] in stop_token_ids
+    visible_ids = completion_ids[:-1] if stopped else completion_ids
+    text = tokenizer.decode(visible_ids, skip_special_tokens=True, clean_up_tokenization_spaces=False)
+    return ChatGeneration(text, completion_ids, "stop" if stopped else "length")
 
 
 def load_base_model(
@@ -272,7 +357,7 @@ def export_final_model(
 
     import torch
     from filelock import FileLock
-    from transformers import AutoModelForCausalLM, AutoTokenizer, GenerationConfig
+    from transformers import GenerationConfig
 
     from src.preprocessing import SYSTEM_PROMPT
 
@@ -330,10 +415,7 @@ def export_final_model(
             del model, merged
             gc.collect()
 
-            reloaded = AutoModelForCausalLM.from_pretrained(
-                stage, local_files_only=True, dtype=torch.bfloat16, device_map={"": "cpu"}, use_safetensors=True,
-            ).eval()
-            saved_tokenizer = AutoTokenizer.from_pretrained(stage, local_files_only=True, fix_mistral_regex=False)
+            reloaded, saved_tokenizer = load_final_model(stage)
             saved_inputs = saved_tokenizer.apply_chat_template(
                 messages, add_generation_prompt=True, tokenize=True, return_dict=True, return_tensors="pt",
             )
