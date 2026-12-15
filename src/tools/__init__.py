@@ -11,7 +11,7 @@ class StrictModel(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
 
 
-PositiveId = Annotated[int, Field(gt=0)]
+PositiveId = Annotated[int, Field(gt=0, le=999_999_999_999_999_999)]
 ShortText = Annotated[str, StringConstraints(min_length=1, max_length=120, pattern=r"\S")]
 DetailText = Annotated[str, StringConstraints(min_length=1, max_length=300, pattern=r"\S")]
 
@@ -36,6 +36,7 @@ class TicketArgs(StrictModel):
 ErrorCode = Literal[
     "invalid_decision", "order_unavailable", "product_not_found", "confirmation_required",
     "order_not_cancellable", "refund_not_eligible", "refund_already_requested", "shipping_pending",
+    "duplicate_call", "tool_error", "iteration_limit",
 ]
 
 

@@ -14,6 +14,7 @@ from src.inference import MODEL_ID, MODEL_REVISION, load_adapter_model, load_bas
 
 
 MODEL_LABELS = {"baseline": "Baseline", "lora": "LoRA", "qlora": "QLoRA"}
+HYBRID_LABELS = {"hybrid_lora": "Baseline → LoRA", "hybrid_qlora": "Baseline → QLoRA"}
 _BASE_FILES = ("model.safetensors", "config.json", "generation_config.json", "tokenizer_config.json", "tokenizer.json")
 _OPTIONAL_TOKENIZER_FILES = ("chat_template.jinja", "merges.txt", "vocab.json", "special_tokens_map.json", "added_tokens.json")
 
@@ -134,6 +135,12 @@ def prepare_checkpoints(root: Path, names: tuple[str, ...], *, offline: bool) ->
             },
             "sha256": _hash_files(final, ("model.safetensors", "config.json", "generation_config.json")),
         })
+    for name, directory in (("hybrid_lora", root / "models" / "lora" / "best_adapter"), ("hybrid_qlora", adapter)):
+        if name in names:
+            variants[name] = Checkpoint(name, snapshot, {
+                **base, "inference": "base et adaptateur PEFT activé pour la réponse",
+                "adapter_sha256": _hash_files(directory, ("adapter_config.json", "adapter_model.safetensors")),
+            }, directory)
     return snapshot, [variants[name] for name in names]
 
 
@@ -142,4 +149,6 @@ def load_checkpoint(checkpoint: Checkpoint, device: torch.device, dtype: torch.d
     if checkpoint.adapter is None:
         return load_base_model(**settings)[0]
     model, _ = load_adapter_model(checkpoint.adapter, **settings)
+    if checkpoint.name in HYBRID_LABELS:
+        return model.eval()
     return model.merge_and_unload(safe_merge=True).eval()

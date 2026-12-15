@@ -1,0 +1,12 @@
+﻿# Configuration locale du notebook 09 et du banc en ligne de commande.
+profile: smoke
+models: [baseline, lora, qlora]
+methods: [zero_shot, few_shot, constrained, two_stage]
+hybrid_adapters: []
+max_new_tokens: 96
+max_agent_iterations: 5
+prompt_variant: compact
+device: auto
+resume: true
+offline: false
+seed: 42

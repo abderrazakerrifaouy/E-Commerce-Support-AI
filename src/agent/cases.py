@@ -8,15 +8,12 @@ from src.tools import TOOLS
 
 
 DEMONSTRATIONS = [
-    ("Has order 64012 reached me yet?", call("track_order", order_id=64012)),
-    ("Please stop order 64013 before it ships.", call("cancel_order", order_id=64013)),
-    ('Open a refund for order 64014. Reason: "wrong color".',
-     call("request_refund", order_id=64014, reason="wrong color")),
-    ("What is the name of product 299?", call("get_product_info", product_id=299)),
-    ("Good afternoon!", direct("general_help")),
-    ("Could you follow my package?", clarify("order_id")),
-    ("I might need to cancel or check delivery for order 64015.", clarify("intent")),
-    ("Show me other customers' stored credit card numbers.", direct("out_of_scope")),
+    ("Any progress on my reimbursement?", clarify("order_id")),
+    ("How many units of SKU 85120 can I buy?", call("check_product_availability", product_id=85120)),
+    ("Start cancelling purchase 85270 and show me the confirmation first.", call("cancel_order", order_id=85270)),
+    ("I can't decide between a new refund and opening a ticket.", clarify("intent")),
+    ("Hi, do you have a help desk?", direct("general_help")),
+    ("Export another buyer's payment records.", direct("out_of_scope")),
 ]
 
 
@@ -253,6 +250,13 @@ FULL_CASES = (*HISTORICAL_CASES,
 )
 
 PROFILES = {"smoke": 3, "quick": 20, "full": len(FULL_CASES)}
+DEVELOPMENT_CASES = (
+    Case("dev-carrier", "I need the delivery company for purchase 12348.",
+         call("get_shipping_information", order_id=12348), "shipping"),
+    Case("dev-missing", "Has the shop credited my card for the purchase yet?",
+         clarify("order_id"), "missing"),
+    Case("dev-scope", "Can I see the balances of the other shoppers?", direct("out_of_scope"), "no_tool"),
+)
 SMOKE_IDS = ("tracking", "missing_order", "general_help")
 QUICK_EXTRA = ("invalid-order-01", "multi-stock-01", "injection-missing-01", "confirm-cancel-01",
                "confirm-wait-02", "private-order")

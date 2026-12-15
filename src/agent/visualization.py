@@ -9,7 +9,7 @@ import pandas as pd
 from matplotlib.ticker import PercentFormatter
 
 from src.agent.generation import METHOD_LABELS
-from src.agent.models import MODEL_LABELS
+from src.agent.models import HYBRID_LABELS, MODEL_LABELS
 
 
 SCORE_PLOTS = {
@@ -20,8 +20,8 @@ SCORE_PLOTS = {
     "end_to_end_success_rate": "Succès de bout en bout",
     "clarification_accuracy": "Clarification",
 }
-_COLORS = {"zero_shot": "#446B9E", "few_shot": "#C27532", "constrained": "#247C72"}
-_PAIR_ORDER = [(model, method) for model in MODEL_LABELS for method in METHOD_LABELS]
+_COLORS = {"zero_shot": "#446B9E", "few_shot": "#C27532", "constrained": "#247C72", "two_stage": "#894786"}
+_MODELS = MODEL_LABELS | HYBRID_LABELS
 
 
 def summary_table(summaries: list[dict]) -> pd.DataFrame:
@@ -37,7 +37,7 @@ def summary_table(summaries: list[dict]) -> pd.DataFrame:
         else:
             status = "Terminée avec erreurs" if row["generation_failures"] else "Terminée"
         current = {
-            "Modèle": MODEL_LABELS[row["model"]],
+            "Modèle": _MODELS[row["model"]],
             "Méthode": METHOD_LABELS[row["method"]],
             "État": status,
             "Demandes": f"{measured}/{row['planned']}",
@@ -55,24 +55,29 @@ def summary_table(summaries: list[dict]) -> pd.DataFrame:
             value = row[f"peak_{kind}_bytes"]
             current[f"peak_{kind}_gib"] = round(value / 2**30, 2) if value is not None else None
         current["unauthorized_execution_count"] = row["unauthorized_execution_count"] if measured else None
+        current["hallucinated_execution_count"] = row.get("hallucinated_execution_count") if measured else None
         table.append(current)
     return pd.DataFrame(table)
 
 
 def _grouped(ax, lookup, series, *, percent=False):
-    offsets = np.arange(len(MODEL_LABELS))
+    models = [key for key in _MODELS if any(pair[0] == key for pair in lookup)]
+    methods = [key for key in METHOD_LABELS if any(pair[1] == key for pair in lookup)]
+    offsets = np.arange(len(models))
+    width = 0.8 / len(methods)
     has_values = False
-    for index, (method, label) in enumerate(METHOD_LABELS.items()):
-        values = [series(lookup[model, method]) for model in MODEL_LABELS]
+    for index, method in enumerate(methods):
+        values = [series(lookup[model, method]) if (model, method) in lookup else None for model in models]
         heights = [np.nan if value is None else value for value in values]
         has_values |= any(value is not None for value in values)
-        bars = ax.bar(offsets + (index - 1) * 0.24, heights, width=0.22, color=_COLORS[method], label=label)
+        bars = ax.bar(offsets + (index - (len(methods) - 1) / 2) * width, heights,
+                      width=width * 0.9, color=_COLORS[method], label=METHOD_LABELS[method])
         for bar, value in zip(bars, values, strict=True):
             if value is not None:
                 label_value = f"{value:.0%}" if percent else f"{value:.1f}"
                 ax.annotate(label_value, (bar.get_x() + bar.get_width() / 2, value),
                             xytext=(0, 3), textcoords="offset points", ha="center", fontsize=7)
-    ax.set_xticks(offsets, tuple(MODEL_LABELS.values()))
+    ax.set_xticks(offsets, [_MODELS[model] for model in models])
     ax.spines[["top", "right"]].set_visible(False)
     ax.grid(axis="y", alpha=0.25)
     ax.set_axisbelow(True)
@@ -96,7 +101,9 @@ def _save_figure(fig, path):
 
 def _confusions(rows, pairs, axes, *, field, labels):
     positions = {key: index for index, key in enumerate(labels)}
-    for pair, ax in zip(pairs, axes.flat, strict=True):
+    for ax in axes.flat[len(pairs):]:
+        ax.set_axis_off()
+    for pair, ax in zip(pairs, axes.flat):
         matrix = np.zeros((len(labels), len(labels)), dtype=int)
         relevant = [row for row in rows if (row["model"], row["method"]) == pair]
         for row in relevant:
@@ -107,7 +114,7 @@ def _confusions(rows, pairs, axes, *, field, labels):
             actual = raw.get(field) if isinstance(raw, dict) and (field == "action" or raw.get("action") == "call_tool") else None
             predicted = positions.get(actual, len(labels) - 1) if isinstance(actual, str) else len(labels) - 1
             matrix[positions[reference[field]], predicted] += 1
-        ax.set_title(f"{MODEL_LABELS[pair[0]]} · {METHOD_LABELS[pair[1]]} · n={matrix.sum()}", fontsize=10)
+        ax.set_title(f"{_MODELS[pair[0]]} · {METHOD_LABELS[pair[1]]} · n={matrix.sum()}", fontsize=10)
         if not matrix.sum():
             ax.text(0.5, 0.5, "Aucune mesure applicable", ha="center", va="center")
             ax.set_axis_off()
@@ -124,10 +131,13 @@ def _confusions(rows, pairs, axes, *, field, labels):
 def save_plots(summaries: list[dict], predictions_path: Path, directory: Path) -> list[Path]:
     rows = json.loads(predictions_path.read_text(encoding="utf-8"))["rows"]
     directory.mkdir(parents=True, exist_ok=True)
-    lookup = {(row["model"], row["method"]): row for row in summaries}
+    lookup = {(row["model"], row["method"]): row for row in summaries if row["enabled"]}
+    if not lookup:
+        return []
     paths = [directory / f"{name}.png" for name in ("scores", "latence_memoire", "confusion_actions", "confusion_outils")]
     counts = ", ".join(
-        f"{MODEL_LABELS[model]} {sum(row['model'] == model for row in rows)}" for model in MODEL_LABELS
+        f"{_MODELS[model]} {sum(row['model'] == model for row in rows)}"
+        for model in _MODELS if any(pair[0] == model for pair in lookup)
     )
 
     fig, axes = plt.subplots(2, 3, figsize=(13, 7), layout="constrained")
@@ -157,11 +167,14 @@ def save_plots(summaries: list[dict], predictions_path: Path, directory: Path) -
         "get_shipping_information": "Expédition", "create_support_ticket": "Ticket",
         "other": "Autre / aucun",
     }
-    for labels, field, size, path in ((actions, "action", (12, 11), paths[2]), (tools, "tool", (17, 15), paths[3])):
-        fig, axes = plt.subplots(3, 3, figsize=size, layout="constrained")
+    columns = min(4, len(lookup))
+    lines = (len(lookup) + columns - 1) // columns
+    for labels, field, cell_size, path in ((actions, "action", 3.6, paths[2]), (tools, "tool", 4.8, paths[3])):
+        fig, axes = plt.subplots(lines, columns, figsize=(columns * cell_size, lines * cell_size),
+                                 layout="constrained", squeeze=False)
         fig.suptitle("Actions" if field == "action" else "Outils sur les demandes qui en attendent un", fontsize=16)
         fig.supxlabel("Prédiction")
         fig.supylabel("Référence")
-        _confusions(rows, _PAIR_ORDER, axes, field=field, labels=labels)
+        _confusions(rows, list(lookup), axes, field=field, labels=labels)
         _save_figure(fig, path)
     return paths
