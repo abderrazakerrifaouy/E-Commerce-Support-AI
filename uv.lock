@@ -724,6 +724,7 @@ gpu = [
 [package.dev-dependencies]
 dev = [
     { name = "httpx" },
+    { name = "lm-format-enforcer" },
     { name = "pytest" },
 ]
 tool-calling = [
@@ -774,6 +775,7 @@ provides-extras = ["cpu", "gpu"]
 [package.metadata.requires-dev]
 dev = [
     { name = "httpx" },
+    { name = "lm-format-enforcer", specifier = "==0.11.3" },
     { name = "pytest" },
 ]
 tool-calling = [{ name = "lm-format-enforcer", specifier = "==0.11.3" }]

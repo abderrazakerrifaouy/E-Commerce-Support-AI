@@ -50,6 +50,7 @@ gpu = [
 
 [dependency-groups]
 dev = [
+    {include-group = "tool-calling"},
     "httpx",
     "pytest",
 ]
