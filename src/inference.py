@@ -19,6 +19,7 @@ from urllib.parse import urlsplit
 if TYPE_CHECKING:
     from threading import Event
 
+    import torch
     from peft import PeftModel
     from transformers import BatchEncoding, BitsAndBytesConfig, PreTrainedModel, PreTrainedTokenizerBase
     from transformers.generation.streamers import BaseStreamer
@@ -151,26 +152,31 @@ def generate_chat(
 
 def load_base_model(
     *, quantization_config: "BitsAndBytesConfig | None" = None, device: str | None = None,
+    model_dir: str | Path | None = None, dtype: "torch.dtype | None" = None,
 ) -> tuple["PreTrainedModel", "PreTrainedTokenizerBase"]:
-    """Charge le checkpoint et le tokenizer de référence du projet."""
+    """Charge le checkpoint de référence ou un instantané local explicite."""
     import torch
     from transformers import AutoModelForCausalLM, AutoTokenizer
 
     device = device or ("cuda:0" if torch.cuda.is_available() else "cpu")
-    dtype = torch.bfloat16
-    if device.startswith("cuda") and not torch.cuda.is_bf16_supported(including_emulation=False):
-        dtype = torch.float16
+    if dtype is None:
+        dtype = torch.bfloat16
+        if device.startswith("cuda") and not torch.cuda.is_bf16_supported(including_emulation=False):
+            dtype = torch.float16
 
     options = {} if quantization_config is None else {"quantization_config": quantization_config}
-    tokenizer = AutoTokenizer.from_pretrained(MODEL_ID, revision=MODEL_REVISION, token=False)
+    source = MODEL_ID if model_dir is None else model_dir
+    source_options = ({"revision": MODEL_REVISION, "token": False} if model_dir is None
+                      else {"local_files_only": True})
+    tokenizer_options = source_options if model_dir is None else {**source_options, "fix_mistral_regex": False}
+    tokenizer = AutoTokenizer.from_pretrained(source, **tokenizer_options)
     model = AutoModelForCausalLM.from_pretrained(
-        MODEL_ID,
-        revision=MODEL_REVISION,
+        source,
         dtype=dtype,
         device_map={"": device},
         low_cpu_mem_usage=True,
         use_safetensors=True,
-        token=False,
+        **source_options,
         **options,
     ).eval()
     return model, tokenizer
@@ -181,6 +187,8 @@ def load_adapter_model(
     *,
     quantization: Mapping[str, str | bool] | None = None,
     device: str | None = None,
+    model_dir: str | Path | None = None,
+    dtype: "torch.dtype | None" = None,
 ) -> tuple["PeftModel", "PreTrainedTokenizerBase"]:
     """Recharge un adaptateur LoRA sur Qwen, éventuellement quantifié en 4 bits."""
     import torch
@@ -209,7 +217,9 @@ def load_adapter_model(
         compute_dtype = torch.bfloat16 if bf16_available and requested != "float16" else torch.float16
         config = build_4bit_config(quantization, compute_dtype=compute_dtype)
 
-    base, tokenizer = load_base_model(quantization_config=config, device=device)
+    base, tokenizer = load_base_model(
+        quantization_config=config, device=device, model_dir=model_dir, dtype=dtype,
+    )
     model = PeftModel.from_pretrained(base, str(directory), is_trainable=False, device_map={"": str(base.device)})
     return model.eval(), tokenizer
 

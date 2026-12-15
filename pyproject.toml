@@ -60,6 +60,8 @@ tool-calling = [
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]
+cache_dir = ".cache/pytest"
 markers = [
     "gpu: requiert un GPU NVIDIA avec CUDA",
     "integration: exerce les composants ensemble avec des modèles ou serveurs réels",
