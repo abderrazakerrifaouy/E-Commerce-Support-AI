@@ -1,0 +1,12 @@
+.git
+.venv
+.env
+.env.*
+notebooks/
+data/
+tests/
+logs/
+__pycache__/
+*.ipynb
+models/*
+!models/final/
